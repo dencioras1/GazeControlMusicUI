@@ -15,6 +15,9 @@
     button.secondary { background: #fff; color: #2563eb; }
     button:disabled { opacity: .5; cursor: default; }
     #status { margin: .5rem 0 0; font-size: .9rem; }
+    .quick { display: grid; grid-template-columns: max-content 1fr; gap: .4rem .75rem; align-items: center; }
+    .quick .label { font-size: .85rem; color: #555; }
+    .quick button { padding: .3rem .55rem; font-size: .9rem; }
     #log { background: #111; color: #9f9; height: 220px; overflow-y: auto; padding: .5rem; border-radius: 6px; font: 13px monospace; white-space: pre-wrap; }
   </style>
 </head>
@@ -43,6 +46,45 @@
       <input id="message" type="text" placeholder="Hex bytes, e.g. 90 00 7F" autocomplete="off" />
       <button type="submit" id="send">Send</button>
     </form>
+  </fieldset>
+
+  <fieldset>
+    <legend>Quick commands (RhythmSquid web-UI firmware)</legend>
+    <div class="quick">
+      <span class="label">General</span>
+      <div class="row">
+        <button class="secondary" type="button" data-hex="B0 7F 00" title="B0 7F 00">State request</button>
+      </div>
+
+      <span class="label">Tempo</span>
+      <div class="row">
+        <button class="secondary" type="button" data-hex="B0 38 00" title="B0 38 00">Stop</button>
+        <button class="secondary" type="button" data-hex="B0 38 20" title="B0 38 20">Slow</button>
+        <button class="secondary" type="button" data-hex="B0 38 40" title="B0 38 40">Medium</button>
+        <button class="secondary" type="button" data-hex="B0 38 7F" title="B0 38 7F">Max</button>
+      </div>
+
+      <span class="label">Test hit</span>
+      <div class="row" id="qTest"></div>
+
+      <span class="label">Strike force</span>
+      <div class="row">
+        <button class="secondary" type="button" id="qForceFull">All full (7F)</button>
+        <button class="secondary" type="button" id="qForceHalf">All half (40)</button>
+      </div>
+
+      <span class="label">Pad, step 1</span>
+      <div class="row" id="qPadOn"></div>
+
+      <span class="label">Pad off, step 1</span>
+      <div class="row" id="qPadOff"></div>
+
+      <span class="label">Demo</span>
+      <div class="row">
+        <button type="button" id="qDemo" title="Full force, tapper 1 on steps 1/3/5/7, tempo medium">Start beat on tapper 1</button>
+        <button class="secondary" type="button" id="qDemoClear" title="Pads off, tempo 0">Stop &amp; clear</button>
+      </div>
+    </div>
   </fieldset>
 
   <fieldset>
@@ -104,6 +146,44 @@
       try { await api('/api/send', { message }); $('message').value = ''; $('message').focus(); }
       catch (e) { setStatus(e.message); }
     };
+
+    // --- Quick commands (protocol: rhythmsquid/software/RhythmSquid/include/SerialControlInterface.h)
+    const h = (n) => n.toString(16).toUpperCase().padStart(2, '0');
+    const TAPPERS = [0, 1, 2, 3, 4, 5, 6, 7];
+
+    async function sendHex(message) {
+      try { await api('/api/send', { message }); }
+      catch (e) { setStatus(e.message); }
+    }
+
+    function addButtons(container, makeHex) {
+      for (const t of TAPPERS) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'secondary';
+        b.textContent = t + 1;
+        b.dataset.hex = makeHex(t);
+        b.title = `Tapper ${t + 1}: ${b.dataset.hex}`;
+        $(container).appendChild(b);
+      }
+    }
+    addButtons('qTest', (t) => `90 ${h(0x40 + t)} 7F`);  // test hit: note 64-71
+    addButtons('qPadOn', (t) => `90 ${h(t)} 7F`);         // step 0: note = tapper
+    addButtons('qPadOff', (t) => `90 ${h(t)} 00`);
+
+    document.querySelectorAll('.quick [data-hex]').forEach((b) => {
+      b.onclick = () => sendHex(b.dataset.hex);
+    });
+
+    const allForce = (v) => TAPPERS.map((t) => `B0 ${h(48 + t)} ${h(v)}`).join(' ');
+    $('qForceFull').onclick = () => sendHex(allForce(0x7F));
+    $('qForceHalf').onclick = () => sendHex(allForce(0x40));
+
+    const DEMO_STEPS = [0, 2, 4, 6];  // steps 1, 3, 5, 7 of tapper 1
+    $('qDemo').onclick = () => sendHex(
+      ['B0 30 7F', ...DEMO_STEPS.map((s) => `90 ${h(s * 8)} 7F`), 'B0 38 40'].join(' '));
+    $('qDemoClear').onclick = () => sendHex(
+      ['B0 38 00', ...DEMO_STEPS.map((s) => `90 ${h(s * 8)} 00`)].join(' '));
 
     function renderLog() {
       const hideLed = $('hideLed').checked;
