@@ -15,7 +15,7 @@ export const CONFIG = {
 
   /** Gaze targets and the area cursor (gaze-targets.js) */
   gaze: {
-    defaultDwellMs: 800,      // how long you must look at a target before a blink counts
+    defaultDwellMs: 800,      // how long you must look at a target before it activates ('dwell') or a blink counts ('blink')
     defaultCursorRadius: 80,  // radius of the area cursor (circle around the gaze point), px
     minOverlap: 0.3,          // share of the cursor circle that must cover a target (0-1)
     decayFactor: 0.5,         // looking away drains dwell progress at this fraction of the fill speed
@@ -46,18 +46,40 @@ export const CONFIG = {
     sampleMs: 33,          // the mouse position is sent as a gaze sample this often (~30 per second, like the eye tracker)
   },
 
+  /**
+   * Blinks from a pointer-driven eye tracker (gaze-input.js, mouse mode).
+   * A Tobii through MyTobii keeps the pointer where it is while the eyes are
+   * closed, so "the pointer stopped, then moved again" is read as a blink.
+   * Only used on pages whose activation (below) is 'blink'.
+   * The numbers are starting points: tune them with the console log
+   * (closures that don't count are logged at the "Verbose" level).
+   */
+  stillBlink: {
+    enabled: true,
+    closedMs: 150,         // no pointer movement for this long = eyes count as closed
+    minMs: 300,            // shorter stillness is not a command (natural blink)
+    maxMs: 1500,           // longer stillness is resting, not a command
+    minMovePx: 0,          // pointer moves this small or smaller don't count as movement (0 = any move counts)
+  },
+
   /** Debug output in the browser console (F12 → Console) */
   debug: {
     logBlinks: true,       // log every blink: single/double, which target, and what it did
   },
 
   /**
-   * How gaze targets are activated on the grid and context-switch pages
-   * (grid-app.js, cs-app.js; gaze-targets.js). 'dwell': as soon as the dwell
-   * time is complete, no blink needed. 'blink': dwell arms, a blink activates.
-   * The original pie interface (app.js) always uses 'blink'.
+   * How gaze targets are activated, per page (app.js, grid-app.js, cs-app.js;
+   * gaze-targets.js):
+   *   'dwell'  as soon as the dwell time is complete, no blink needed
+   *   'blink'  dwell arms the target, a blink activates it
+   * The pie and grid pages can also be switched with the URL, which overrides
+   * this: interface.html?activation=dwell, grid.html?activation=blink
    */
-  activation: 'dwell',
+  activation: {
+    pie: 'blink',
+    grid: 'dwell',
+    contextSwitch: 'dwell',
+  },
 
   /** Context-switch page (context-switch.js, cs-app.js) */
   contextSwitch: {
@@ -90,3 +112,18 @@ export const CONFIG = {
     followFactor: 0.5,     // extra tolerance: this fraction of the cursor radius counts as "on" the circle
   },
 };
+
+/**
+ * Activation mode of a page ('pie', 'grid' or 'contextSwitch'):
+ * ?activation=dwell|blink in the URL, otherwise CONFIG.activation[page].
+ */
+export function activationFor(page) {
+  const fromUrl = new URLSearchParams(location.search).get('activation');
+  return fromUrl === 'dwell' || fromUrl === 'blink' ? fromUrl : CONFIG.activation[page];
+}
+
+/**
+ * The webcam eye tracker (WebGazer) controls are hidden in the toolbars.
+ * Add ?webgazer to a page's URL to show them (e.g. grid.html?webgazer).
+ */
+export const SHOW_WEBGAZER = new URLSearchParams(location.search).has('webgazer');

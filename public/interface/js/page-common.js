@@ -13,6 +13,7 @@
 import { PursuitSlider } from './pursuit-slider.js';
 import { runCalibration } from './calibration.js';
 import * as audio from './audio.js';
+import { SHOW_WEBGAZER } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -75,15 +76,26 @@ export function setupSettings({ targets, settings, cfg, onChange, onOpen, onClos
 }
 
 /**
+ * The webcam eye tracker (WebGazer) controls in the toolbar carry the
+ * 'webgazer-only' class and are hidden unless the URL has ?webgazer.
+ */
+export function showWebGazerControls() {
+  for (const el of document.querySelectorAll('.webgazer-only')) el.hidden = !SHOW_WEBGAZER;
+}
+
+/**
  * Developer toolbar, operated with the mouse by the experimenter.
  * Expects #devbar, #devMouse, #devEye, #devCalibrate, #devCamera, #devStatus,
  * #devBpm and #devSound in the page.
  */
 export function setupDevBar({ gazeInput, targets, seq, cfg }) {
   const setStatus = (text) => { $('devStatus').textContent = text; };
-  const activationHint = targets.activation === 'dwell'
-    ? 'targets activate after the dwell time, no click or blink needed'
-    : 'click or B = blink';
+  showWebGazerControls();
+  const blinkMode = targets.activation === 'blink';
+  const stillBlinks = blinkMode && cfg.stillBlink?.enabled;
+  const activationHint = !blinkMode
+    ? 'dwell mode: targets activate after the dwell time, no click or blink needed'
+    : `blink mode: dwell, then blink${stillBlinks ? ' (pointer still, then moves)' : ''}, click or B`;
 
   const render = () => {
     const wg = gazeInput.mode === 'webgazer';
@@ -94,7 +106,7 @@ export function setupDevBar({ gazeInput, targets, seq, cfg }) {
   };
 
   $('devMouse').onclick = () => {
-    gazeInput.useMouse($('devbar'));
+    gazeInput.useMouse($('devbar'), { stillBlinks });
     targets.resetState();
     setStatus(`Input: mouse / Tobii pointer — ${activationHint}`);
     render();

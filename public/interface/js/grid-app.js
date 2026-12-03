@@ -4,15 +4,18 @@
  *   rows     tappers 1-8 (top to bottom)
  *   columns  beats 1-8; while playing, the playhead column moves left to right
  *
- * Every cell is a gaze target: look at it for the dwell time and the note
- * toggles (CONFIG.activation = 'dwell'). After a toggle, the gaze has to move
+ * Every cell is a gaze target. Activation is CONFIG.activation.grid, or
+ * ?activation=dwell|blink in the URL (see activationFor in config.js):
+ *   'dwell'  look at a cell for the dwell time and the note toggles
+ *   'blink'  dwell arms the cell, a blink toggles it
+ * In 'dwell' mode, after a toggle, the gaze has to move
  * away before anything can be activated again, so a long look doesn't toggle
  * the same cell back and forth (see gaze-targets.js).
  *
  * Same building blocks as the pie interface (app.js): GazeInput, GazeTargets,
  * Sequencer, PursuitSlider, serial-output.
  */
-import { CONFIG } from './config.js';
+import { CONFIG, activationFor } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
@@ -28,7 +31,7 @@ const settings = {
 };
 
 const gazeInput = new GazeInput(CONFIG);
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: CONFIG.activation });
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: activationFor('grid') });
 const seq = new Sequencer(CONFIG.sequencer);
 
 // ---------------------------------------------------------------------------
@@ -99,10 +102,12 @@ button('btnClear', () => {
   clearArmedUntil = now + 4000;
   renderButtons();
   setTimeout(renderButtons, 4100);
-  return 'clear all: look away and back within 4 s to confirm';
+  return 'clear all: activate again within 4 s to confirm';
 });
 button('btnDwell', () => { openSettings('dwell'); return 'open dwell-time slider'; });
 button('btnCursor', () => { openSettings('cursor'); return 'open cursor-size slider'; });
+
+if (targets.activation === 'blink') $('clearHint').textContent = 'blink again to confirm';
 
 const openSettings = setupSettings({ targets, settings, cfg: CONFIG, onChange: () => renderButtons() });
 

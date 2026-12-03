@@ -26,24 +26,20 @@
   <ul>
     <li>
       <a href="interface.html">Gaze interface</a>
-      <p>The gaze-controlled sequencer. Uses the webcam (WebGazer.js) and, once enabled, Web Serial to talk to the Arduino.</p>
+      <p>The gaze-controlled sequencer with two pie menus. Blink activation by default (<code>?activation=dwell</code> for dwell). Web Serial, once enabled, talks to the Arduino.</p>
     </li>
     <li>
       <a href="grid.html">Grid sequencer</a>
-      <p>Layout test: a traditional 8 x 8 grid, playhead moving left to right. Dwell-only activation.</p>
+      <p>Layout test: a traditional 8 x 8 grid, playhead moving left to right. Dwell activation by default (<code>?activation=blink</code> for blink).</p>
     </li>
     <li>
       <a href="context-switch.html">Context-switch sequencer</a>
       <p>Layout test: two identical tapper keyboards separated by a bridge. Looking across the bridge plays and records a tapper, quantized to the nearest beat.</p>
     </li>
-    <li>
-      <a href="webgazer.html">WebGazer test</a>
-      <p>Test page for webcam eye tracking, calibration and accuracy.</p>
-    </li>
   </ul>
 
   <p class="note">
-    Camera and Web Serial access need Chrome or Edge. The <b>Serial sender</b> page is not
+    Web Serial access needs Chrome or Edge. The <b>Serial sender</b> page is not
     available here: it needs the local Node server. Run <code>npm start</code> and open
     <code>http://localhost:3000</code> to use it.
   </p>

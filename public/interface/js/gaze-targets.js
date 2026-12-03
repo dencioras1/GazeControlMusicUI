@@ -204,7 +204,8 @@ export class GazeTargets {
   /** Process one blink from GazeInput. */
   handleBlink(blink) {
     this.blinkNo = (this.blinkNo || 0) + 1;
-    const kind = blink.simulated ? 'click' : `blink (${Math.round(blink.duration)} ms)`;
+    const kind = blink.simulated ? 'click'
+      : `${blink.source === 'still' ? 'blink, pointer still' : 'blink'} (${Math.round(blink.duration)} ms)`;
     const sincePrev = this.lastBlinkEnd != null ? blink.end - this.lastBlinkEnd : Infinity;
     this.lastBlinkEnd = blink.end;
     const quickRepeat = sincePrev <= this.cfg.blink.doubleWindowMs;

@@ -15,12 +15,12 @@
 <body>
   <!-- Developer toolbar: mouse-operated, for the experimenter. Not a gaze target. -->
   <header id="devbar">
-    <nav><a href="index.html">Serial sender</a> · <a href="webgazer.html">WebGazer test</a> · <b>Gaze interface</b> · <a href="grid.html">Grid</a> · <a href="context-switch.html">Context switch</a></nav>
+    <nav><a href="index.html">Serial sender</a> · <b>Gaze interface</b> · <a href="grid.html">Grid</a> · <a href="context-switch.html">Context switch</a></nav>
     <span class="sep"></span>
-    <button id="devMouse">Use mouse</button>
-    <button id="devEye">Use eye tracker</button>
-    <button id="devCalibrate">Calibrate</button>
-    <label><input type="checkbox" id="devCamera" /> camera preview</label>
+    <button id="devMouse" class="webgazer-only" hidden>Use mouse / Tobii</button>
+    <button id="devEye" class="webgazer-only" hidden>Use eye tracker</button>
+    <button id="devCalibrate" class="webgazer-only" hidden>Calibrate</button>
+    <label class="webgazer-only" hidden><input type="checkbox" id="devCamera" /> camera preview</label>
     <span id="devStatus"></span>
   </header>
 

@@ -3,7 +3,9 @@
  *
  * Parts (each in its own file):
  *   GazeInput      gaze points + blinks, from the webcam or the mouse
- *   GazeTargets    decides which UI element is looked at and activates it on a blink
+ *   GazeTargets    decides which UI element is looked at and activates it
+ *                  (after a blink or the dwell time: CONFIG.activation.pie,
+ *                  or ?activation=dwell|blink in the URL)
  *   Sequencer      the 8 x 8 pattern and the playback clock
  *   PieMenu        the tapper pie (left) and the beat pie (right)
  *   PursuitSlider  the dwell-time and cursor-size controls
@@ -14,7 +16,7 @@
  *   Sequencer --events--> render functions below (update what you see)
  *                     \--> serial-output (send to the device)
  */
-import { CONFIG } from './config.js';
+import { CONFIG, activationFor } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
@@ -22,6 +24,7 @@ import { PieMenu } from './pie-menu.js';
 import { PursuitSlider } from './pursuit-slider.js';
 import { runCalibration } from './calibration.js';
 import * as serialOut from './serial-output.js';
+import { showWebGazerControls } from './page-common.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -36,7 +39,8 @@ const settings = {
 };
 
 const gazeInput = new GazeInput(CONFIG);
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG });
+const activation = activationFor('pie');
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation });
 const seq = new Sequencer(CONFIG.sequencer);
 
 // ---------------------------------------------------------------------------
@@ -51,8 +55,12 @@ const tapperPie = new PieMenu($('tapperPie'), {
   onSegmentBlink: (i) => { seq.select(i); return `select tapper ${i + 1}`; },
 });
 
-/** Right: one segment per beat of the selected tapper. Blink toggles a note,
- *  double blink on the hub clears the tapper's sequence. */
+/** Right: one segment per beat of the selected tapper. Blink toggles a note.
+ *  The hub clears the tapper's sequence: a double blink in 'blink' mode; in
+ *  'dwell' mode (no double blinks) a dwell on the hub, then a second one
+ *  within 4 s to confirm. */
+let hubClearArmedUntil = 0;
+const clearSelected = () => { seq.clear(seq.selected); return `clear all beats of tapper ${seq.selected + 1}`; };
 const beatPie = new PieMenu($('beatPie'), {
   id: 'beatPie',
   labels: Array.from({ length: seq.steps }, (_, i) => String(i + 1)),
@@ -61,7 +69,16 @@ const beatPie = new PieMenu($('beatPie'), {
     seq.toggle(seq.selected, step);
     return `note ${seq.pattern[seq.selected][step] ? 'ON' : 'OFF'}: tapper ${seq.selected + 1}, beat ${step + 1}`;
   },
-  onHubDoubleBlink: () => { seq.clear(seq.selected); return `clear all beats of tapper ${seq.selected + 1}`; },
+  ...(activation === 'dwell' ? {
+    onHubBlink: () => {
+      const now = performance.now();
+      if (now < hubClearArmedUntil) { hubClearArmedUntil = 0; const r = clearSelected(); renderBeatPie(); return r; }
+      hubClearArmedUntil = now + 4000;
+      renderBeatPie();
+      setTimeout(renderBeatPie, 4100);
+      return `clear tapper ${seq.selected + 1}: activate again within 4 s to confirm`;
+    },
+  } : { onHubDoubleBlink: clearSelected }),
 });
 
 // ---------------------------------------------------------------------------
@@ -147,7 +164,9 @@ function renderBeatPie() {
     beatPie.setSegmentClass(s, 'note', row[s]);
     beatPie.setSegmentClass(s, 'playhead', s === seq.lastStep);
   }
-  beatPie.setHubText(`Tapper ${seq.selected + 1}`, 'double blink: clear');
+  const hubHint = activation === 'blink' ? 'double blink: clear'
+    : performance.now() < hubClearArmedUntil ? 'again: confirm' : 'dwell: clear';
+  beatPie.setHubText(`Tapper ${seq.selected + 1}`, hubHint);
   $('beatPieTitle').textContent = `Beats of tapper ${seq.selected + 1}`;
 }
 
@@ -208,10 +227,17 @@ function renderDevBar() {
   $('devCamera').disabled = !wg;
 }
 
+const stillBlinks = activation === 'blink' && CONFIG.stillBlink?.enabled;
+showWebGazerControls();
+
 $('devMouse').onclick = () => {
-  gazeInput.useMouse($('devbar'));
+  gazeInput.useMouse($('devbar'), { stillBlinks });
   targets.resetState();
-  setStatus('Input: mouse — move = gaze, click or B = blink (click twice quickly = double blink)');
+  setStatus(activation === 'dwell'
+    ? 'Input: mouse / Tobii pointer — dwell mode: targets activate after the dwell time'
+    : 'Input: mouse / Tobii pointer — blink mode: dwell, then blink'
+      + (stillBlinks ? ' (pointer still, then moves)' : '')
+      + ', click or B (twice quickly = double blink)');
   renderDevBar();
 };
 

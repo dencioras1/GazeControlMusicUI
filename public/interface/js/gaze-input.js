@@ -11,9 +11,10 @@
  * Two input sources, only one active at a time:
  *   - 'webgazer': WebGazer.js predicts where you look from the webcam image, and
  *                 BlinkDetector measures from the same face model how open your eyes are.
- *   - 'mouse':    for developing without a camera. The mouse pointer is the gaze
- *                 point, a left click or the B key is a blink (click twice quickly
- *                 for a double blink).
+ *   - 'mouse':    the mouse pointer is the gaze point: a real mouse, or a Tobii
+ *                 that moves the pointer. A left click or the B key is a blink
+ *                 (click twice quickly for a double blink). Optionally, a pointer
+ *                 that stops and moves again is a blink too (see useMouse).
  */
 
 // ---------------------------------------------------------------------------
@@ -126,8 +127,14 @@ export class GazeInput {
   /**
    * Mouse as gaze. Left clicks (and the B key) are blinks, except clicks inside
    * ignoreArea (the developer toolbar), so its buttons keep working normally.
+   *
+   * With stillBlinks (pages in 'blink' activation, CONFIG.stillBlink.enabled),
+   * a pointer that stops and then moves again is also a blink: a Tobii through
+   * MyTobii holds the pointer still while the eyes are closed. The stillness
+   * counts as "eyes closed" after stillBlink.closedMs; when the pointer moves
+   * again, a stillness of minMs..maxMs is a blink that started at the last move.
    */
-  useMouse(ignoreArea) {
+  useMouse(ignoreArea, { stillBlinks = false } = {}) {
     this.stop();
     const blink = () => {
       const now = performance.now();
@@ -137,10 +144,37 @@ export class GazeInput {
     // spot. The mouse only sends events when it moves, so the latest position
     // is repeated at a steady rate; otherwise dwell would stop filling up while
     // the mouse rests on a target.
+    const sb = this.cfg.stillBlink;
+    const detectStill = stillBlinks && sb?.enabled;
     let last = null;
-    const onMove = (e) => { last = { x: e.clientX, y: e.clientY }; };
+    let lastMoveAt = 0;
+    const setClosed = (closed) => {
+      if (closed === this.eyesClosed) return;
+      this.eyesClosed = closed;
+      this.emit('eyes', closed);
+    };
+    const onMove = (e) => {
+      const p = { x: e.clientX, y: e.clientY };
+      const now = performance.now();
+      if (detectStill && last && Math.hypot(p.x - last.x, p.y - last.y) <= sb.minMovePx) return;
+      if (detectStill && lastMoveAt) {
+        const duration = now - lastMoveAt;
+        if (duration >= sb.minMs && duration <= sb.maxMs) {
+          this.emit('blink', { start: lastMoveAt, end: now, duration, simulated: false, source: 'still' });
+        } else if (duration >= sb.closedMs && this.cfg.debug?.logBlinks) {
+          // Hidden by default: enable "Verbose" in the console's level filter to see these.
+          const why = duration < sb.minMs ? `shorter than ${sb.minMs} ms (natural blink)` : `longer than ${sb.maxMs} ms`;
+          console.debug(`[pointer] still for ${Math.round(duration)} ms: not a command, ${why}`);
+        }
+      }
+      setClosed(false);
+      last = p;
+      lastMoveAt = now;
+    };
     const sampler = setInterval(() => {
-      if (last) this.emit('gaze', { x: last.x, y: last.y, t: performance.now() });
+      const now = performance.now();
+      if (detectStill && lastMoveAt && now - lastMoveAt >= sb.closedMs) setClosed(true);
+      if (last) this.emit('gaze', { x: last.x, y: last.y, t: now });
     }, this.cfg.mouse.sampleMs);
     const onDown = (e) => {
       if (e.button !== 0 || ignoreArea.contains(e.target)) return;
@@ -154,6 +188,7 @@ export class GazeInput {
     window.addEventListener('keydown', onKey);
     this.cleanup.push(() => {
       clearInterval(sampler);
+      setClosed(false);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('mousedown', onDown);
       window.removeEventListener('keydown', onKey);

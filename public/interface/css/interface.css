@@ -47,6 +47,7 @@ body {
   border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; cursor: pointer;
 }
 #devbar button:disabled { opacity: .45; cursor: default; }
+#devbar [hidden] { display: none; }
 #devStatus { overflow: hidden; text-overflow: ellipsis; }
 
 /* ----- Layout: pies on the left, buttons on the right ----- */

@@ -20,7 +20,7 @@
  * Every hit is also logged (console + "Download hit log" in the toolbar) with
  * its offset from the beat, for analysing timing accuracy afterwards.
  *
- * The buttons use dwell activation (CONFIG.activation); the keyboards use no
+ * The buttons use dwell activation (CONFIG.activation.contextSwitch); the keyboards use no
  * dwell at all.
  */
 import { CONFIG } from './config.js';
@@ -40,7 +40,7 @@ const settings = {
 };
 
 const gazeInput = new GazeInput(CONFIG);
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: CONFIG.activation });
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: CONFIG.activation.contextSwitch });
 const seq = new Sequencer(CONFIG.sequencer);
 
 let recording = CONFIG.contextSwitch.recordOnStart;
