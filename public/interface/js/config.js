@@ -26,8 +26,8 @@ export const CONFIG = {
 
   /** Ranges of the two pursuit sliders (app.js) */
   settings: {
-    dwell:  { min: 200, max: 2000, step: 50 },  // ms
-    cursor: { min: 20,  max: 250,  step: 5 },   // px
+    dwell:  { min: 200, max: 2000, step: 1 },   // ms
+    cursor: { min: 20,  max: 250,  step: 1 },   // px
   },
 
   /** Blink detection from the webcam (gaze-input.js) */

@@ -56,9 +56,8 @@ const tapperPie = new PieMenu($('tapperPie'), {
 });
 
 /** Right: one segment per beat of the selected tapper. Blink toggles a note.
- *  The hub clears the tapper's sequence: a double blink in 'blink' mode; in
- *  'dwell' mode (no double blinks) a dwell on the hub, then a second one
- *  within 4 s to confirm. */
+ *  The hub clears the tapper's sequence: a single blink in 'blink' mode; in
+ *  'dwell' mode a dwell on the hub, then a second one within 4 s to confirm. */
 let hubClearArmedUntil = 0;
 const clearSelected = () => { seq.clear(seq.selected); return `clear all beats of tapper ${seq.selected + 1}`; };
 const beatPie = new PieMenu($('beatPie'), {
@@ -78,7 +77,7 @@ const beatPie = new PieMenu($('beatPie'), {
       setTimeout(renderBeatPie, 4100);
       return `clear tapper ${seq.selected + 1}: activate again within 4 s to confirm`;
     },
-  } : { onHubDoubleBlink: clearSelected }),
+  } : { onHubBlink: clearSelected }),
 });
 
 // ---------------------------------------------------------------------------
@@ -164,7 +163,7 @@ function renderBeatPie() {
     beatPie.setSegmentClass(s, 'note', row[s]);
     beatPie.setSegmentClass(s, 'playhead', s === seq.lastStep);
   }
-  const hubHint = activation === 'blink' ? 'double blink: clear'
+  const hubHint = activation === 'blink' ? 'blink: clear'
     : performance.now() < hubClearArmedUntil ? 'again: confirm' : 'dwell: clear';
   beatPie.setHubText(`Tapper ${seq.selected + 1}`, hubHint);
   $('beatPieTitle').textContent = `Beats of tapper ${seq.selected + 1}`;
@@ -237,7 +236,7 @@ $('devMouse').onclick = () => {
     ? 'Input: mouse / Tobii pointer — dwell mode: targets activate after the dwell time'
     : 'Input: mouse / Tobii pointer — blink mode: dwell, then blink'
       + (stillBlinks ? ' (pointer still, then moves)' : '')
-      + ', click or B (twice quickly = double blink)');
+      + ', click or B');
   renderDevBar();
 };
 
