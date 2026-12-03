@@ -1,0 +1,56 @@
+/*
+ * grid.css — the 8 x 8 grid page (grid.html). Loaded after interface.css and
+ * uses its colours.
+ */
+
+#gridArea { display: flex; min-width: 0; min-height: 0; }
+
+#grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 2.2rem repeat(var(--steps), 1fr);
+  grid-template-rows: 1.8rem repeat(var(--tappers), 1fr);
+  gap: 6px;
+}
+
+.step-head, .row-head {
+  display: flex; align-items: center; justify-content: center;
+  color: var(--muted); font-size: 1.1rem;
+  border-radius: 8px;
+}
+.step-head.playhead { color: var(--bg); background: var(--play); font-weight: 700; }
+.row-head.has-notes { color: var(--note); font-weight: 700; }
+.row-head.playing { color: var(--bg); background: var(--play); }
+
+.cell {
+  background: var(--surface);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  transition: background .12s, border-color .12s;
+}
+.cell.bar-start { border-left-width: 5px; }           /* beats 1 and 5 */
+.cell.playhead { border-color: var(--play); background: #2a2a22; }
+.cell.note { background: var(--note); }
+.cell.note.playhead { background: #c9eec2; }
+.cell.playing { background: var(--play) !important; }
+
+/* Gaze feedback (classes set by gaze-targets.js) */
+.cell.gaze-focus { border-color: var(--accent); }
+.cell.gaze-armed:not(.note) { background: var(--surface-2); }
+
+/* Info box above the buttons: not a gaze target */
+.info {
+  flex: 0 0 auto;
+  text-align: center; padding: 8px 4px;
+  color: var(--text); font-size: clamp(.9rem, 1.4vw, 1.3rem);
+}
+.info small { color: var(--muted); }
+
+.gbtn.confirm { border-color: #ff9b9b; color: #ff9b9b; }
+.gbtn #clearHint { display: none; }
+.gbtn.confirm #clearHint { display: block; }
+
+#devbar input[type=number] {
+  width: 4.2em; font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px;
+}

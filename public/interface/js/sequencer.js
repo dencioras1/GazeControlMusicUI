@@ -14,10 +14,12 @@
  *   stop()   stop and go back to the first beat
  *
  * Events (subscribe with on(name, fn)):
- *   'step'      { step, tappers }   a beat was played
- *   'pattern'   { tapper, step }    a note changed (step = null: whole tapper cleared)
+ *   'step'      { step, tappers, time }  a beat was played (time: performance.now())
+ *   'pattern'   { tapper, step }    a note changed (step = null: whole tapper cleared,
+ *                                   tapper = null: everything cleared)
  *   'select'    tapper              another tapper was selected
  *   'transport' state               'playing' | 'paused' | 'stopped'
+ *   'tempo'     bpm                 the tempo was changed (emitted by whoever changes bpm)
  */
 export class Sequencer {
   /** @param cfg CONFIG.sequencer */
@@ -30,8 +32,9 @@ export class Sequencer {
     this.state = 'stopped';
     this.position = 0;           // next beat to play
     this.lastStep = null;        // beat played most recently (null after stop)
+    this.stepTime = 0;           // performance.now() when lastStep was played
     this.timer = null;
-    this.handlers = { step: [], pattern: [], select: [], transport: [] };
+    this.handlers = { step: [], pattern: [], select: [], transport: [], tempo: [] };
   }
 
   on(name, fn) { this.handlers[name].push(fn); }
@@ -52,6 +55,18 @@ export class Sequencer {
     this.emit('pattern', { tapper, step });
   }
 
+  /** Set one note on or off (no event if it already had that value). */
+  set(tapper, step, on) {
+    if (this.pattern[tapper][step] === on) return;
+    this.pattern[tapper][step] = on;
+    this.emit('pattern', { tapper, step });
+  }
+
+  clearAll() {
+    for (const row of this.pattern) row.fill(false);
+    this.emit('pattern', { tapper: null, step: null });
+  }
+
   clear(tapper) {
     this.pattern[tapper].fill(false);
     this.emit('pattern', { tapper, step: null });
@@ -68,7 +83,7 @@ export class Sequencer {
     // previous one, so small setTimeout delays don't add up over time.
     let next = performance.now();
     const tick = () => {
-      this.playStep();
+      this.playStep(next);
       next += this.stepMs;
       this.timer = setTimeout(tick, Math.max(0, next - performance.now()));
     };
@@ -93,12 +108,14 @@ export class Sequencer {
     this.emit('transport', state);
   }
 
-  playStep() {
+  /** @param time planned time of this beat (performance.now() clock) */
+  playStep(time = performance.now()) {
     const step = this.position;
     const tappers = [];
     for (let t = 0; t < this.tappers; t++) if (this.pattern[t][step]) tappers.push(t);
     this.lastStep = step;
+    this.stepTime = time;
     this.position = (step + 1) % this.steps;
-    this.emit('step', { step, tappers });
+    this.emit('step', { step, tappers, time });
   }
 }

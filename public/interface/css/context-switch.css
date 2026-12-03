@@ -1,0 +1,118 @@
+/*
+ * context-switch.css — the context-switch page (context-switch.html).
+ * Loaded after interface.css and uses its colours. --beat-ms (set by cs-app.js)
+ * is the length of one beat, so the pulse fades in time with the tempo.
+ */
+
+/* ----- Layout: keyboards + bridge on top, dwell buttons along the bottom ----- */
+#csStage {
+  position: absolute; inset: var(--devbar-h) 0 0 0;
+  display: grid;
+  grid-template-rows: 1fr clamp(80px, 13vh, 140px);
+  gap: var(--gap); padding: var(--gap);
+}
+#csPlay {
+  display: grid;
+  grid-template-columns: 1fr minmax(260px, 36vw) 1fr;
+  min-height: 0;
+}
+#csControls { display: flex; gap: var(--gap); min-height: 0; }
+#csControls .gbtn { font-size: clamp(.9rem, 1.4vw, 1.3rem); }
+
+/* ----- Keyboards ----- */
+.kbd {
+  display: flex; flex-direction: column; gap: 6px;
+  min-height: 0;
+  transition: opacity .2s;
+}
+.kbd.spent { opacity: .55; }      /* just played from here: the next note is on the other side */
+
+.key {
+  flex: 1;
+  display: flex; align-items: center; justify-content: center;
+  font-size: clamp(1rem, 2.2vh, 1.6rem); font-weight: 600;
+  background: hsl(var(--hue) 30% 18%);
+  border: 2px solid hsl(var(--hue) 45% 45%);
+  border-radius: 10px;
+  color: var(--text);
+}
+.key.playing { background: hsl(var(--hue) 45% 35%); }
+.key.hit { background: var(--play); color: var(--bg); border-color: var(--play); }
+
+/* ----- Bridge: information only, crossing it plays a note ----- */
+#bridge {
+  display: flex; flex-direction: column; align-items: center; justify-content: space-evenly;
+  gap: 10px; padding: 10px 18px;
+  border-left: 2px dashed var(--line); border-right: 2px dashed var(--line);
+  margin: 0 18px;
+  min-height: 0; overflow: hidden;
+}
+
+#tempo { font-size: clamp(1.1rem, 2.4vw, 2rem); color: var(--text); }
+#bpmText { font-weight: 700; }
+#recBadge { color: #ff7b7b; font-size: .6em; margin-left: .6em; vertical-align: middle; }
+
+/* Beat pulse: flashes on every beat and fades over one beat */
+#pulse {
+  width: clamp(60px, 11vh, 120px); aspect-ratio: 1; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  border: 3px solid var(--line); background: var(--surface);
+  font-size: clamp(1.2rem, 3vh, 2rem); font-weight: 700; color: var(--muted);
+}
+#pulse.beat { animation: pulse var(--beat-ms, 600ms) ease-out; }
+#pulse.beat-accent { animation: pulse-accent var(--beat-ms, 600ms) ease-out; }
+@keyframes pulse {
+  from { background: #6b5d3a; border-color: var(--play); color: var(--text); }
+  to   { background: var(--surface); border-color: var(--line); }
+}
+@keyframes pulse-accent {
+  from { background: var(--play); border-color: var(--play); color: var(--bg); transform: scale(1.08); }
+  to   { background: var(--surface); border-color: var(--line); transform: scale(1); }
+}
+
+/* Playhead over the 8 beats */
+#steps { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; width: 100%; }
+.stepbox {
+  text-align: center; padding: 4px 0; border-radius: 6px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--muted);
+}
+.stepbox.accent { border-left: 4px solid var(--line); }
+.stepbox.playhead { background: var(--play); color: var(--bg); font-weight: 700; border-color: var(--play); }
+
+/* Timing meter: how early or late the last hit was (centre = on the beat) */
+#meter { width: 100%; }
+.meter-label { display: flex; justify-content: space-between; font-size: .75rem; color: var(--muted); }
+.meter-bar {
+  position: relative; height: 18px; margin: 3px 0;
+  border-radius: 9px; background: linear-gradient(90deg, #3a2f2f, var(--surface) 40%, var(--surface) 60%, #3a2f2f);
+  border: 1px solid var(--line);
+}
+.meter-center { position: absolute; left: 50%; top: -3px; bottom: -3px; width: 2px; background: var(--muted); }
+#meterMark {
+  position: absolute; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border-radius: 50%; background: #ff9b9b; transition: left .1s;
+}
+#meterMark.good { background: var(--note); }
+#meterMark.fresh { box-shadow: 0 0 0 4px rgba(255, 216, 138, .5); }
+#hitText { text-align: center; font-size: .95rem; color: var(--text); min-height: 1.3em; }
+
+/* Score: the whole pattern, rows = tappers, columns = beats */
+#score {
+  display: grid; grid-template-columns: repeat(var(--steps), 1fr); gap: 3px;
+  width: 100%; max-width: 360px; flex: 0 1 auto;
+}
+.sc { aspect-ratio: 1.6; border-radius: 3px; background: var(--surface); border: 1px solid var(--line); }
+.sc.playhead { border-color: var(--play); }
+.sc.note { background: var(--note); }
+.sc.playing { background: var(--play); }
+
+/* ----- Buttons ----- */
+.gbtn.rec-on { border-color: #ff7b7b; color: #ff7b7b; }
+.gbtn.confirm { border-color: #ff9b9b; color: #ff9b9b; }
+.gbtn #clearHint { display: none; }
+.gbtn.confirm #clearHint { display: block; }
+
+#devbar input[type=number] {
+  width: 4.2em; font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px;
+}

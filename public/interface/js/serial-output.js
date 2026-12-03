@@ -96,6 +96,13 @@ export function transportChanged(state, bpm) {
   send([0xB0, 0x38, value], `tempo ${value} (${state}, page tempo ${bpm} BPM)`);
 }
 
+/** A tapper was played live (context-switch page), at the moment of the gaze switch. */
+export function liveHit(tapper) {
+  // TODO(serial): uses the firmware's test hit (fixed strike force); see the
+  // timing note on approach B above.
+  send([0x90, 64 + tapper, 0x7F], `live hit tapper ${tapper + 1}`);
+}
+
 /** A beat was played by the page's own clock (sequencer.js). */
 export function stepPlayed(step, tappers) {
   // TODO(serial): approach B would send a test hit for every tapper here:

@@ -20,7 +20,17 @@
  *      dwell progress fills up. Looking away drains it slowly instead of
  *      resetting it, so jittery gaze doesn't throw away progress.
  *   2. When the progress is full (after the dwell time) the target is "armed".
- *      A blink while it is armed activates it.
+ *      What happens then depends on the activation mode:
+ *        'blink' (default)  a blink while it is armed activates it
+ *        'dwell'            it activates at once, no blink needed (for eye
+ *                           trackers without blink gestures, e.g. a Tobii
+ *                           that only moves the mouse pointer)
+ *
+ * In 'dwell' mode, after an activation and after the active groups change (a
+ * dialog opens or closes), nothing can fill up until the gaze has moved at least one cursor
+ * radius away AND is off the activated target. This stops a fixed gaze from
+ * toggling the same cell again and again in 'dwell' mode, and stops a button
+ * that appears under the gaze (e.g. "Done") from firing on its own.
  *
  * Because the gaze prediction jumps around while the eyes close, a blink is
  * applied to the target that was armed shortly BEFORE the eyes closed
@@ -51,11 +61,14 @@ export class GazeTargets {
    * @param cursorEl  element drawn as the area cursor
    * @param settings  live settings object: { dwellMs, cursorRadius }
    * @param cfg       CONFIG.gaze and CONFIG.blink, as { gaze, blink }
+   * @param activation 'blink' (default) or 'dwell', see the top of this file
    */
-  constructor({ cursorEl, settings, cfg }) {
+  constructor({ cursorEl, settings, cfg, activation = 'blink' }) {
     this.cursorEl = cursorEl;
     this.settings = settings;
     this.cfg = cfg;
+    this.activation = activation;
+    this.lock = null;                  // { id, x, y }: see "After an activation" above
 
     this.targets = new Map();          // id -> target
     this.activeGroups = new Set(['main']);
@@ -78,6 +91,7 @@ export class GazeTargets {
   setActiveGroups(groups) {
     this.activeGroups = new Set(groups);
     this.resetState();
+    if (this.activation === 'dwell' && this.lastPoint) this.lock = { id: null, ...this.lastPoint };
   }
 
   /** Freeze focus and blinks (used while a pursuit slider is followed). */
@@ -93,6 +107,7 @@ export class GazeTargets {
     if (this.pendingDouble) clearTimeout(this.pendingDouble.timer);
     this.pendingDouble = null;
     this.lastTime = 0;
+    this.lock = null;
   }
 
   activeTargets() {
@@ -122,14 +137,18 @@ export class GazeTargets {
       if (qualifies && share > bestShare) { best = t; bestShare = share; }
     }
 
-    // Fill the focused target, drain all others.
+    // Release the lock once the gaze moved away from where it was set.
+    if (this.lock && Math.hypot(x - this.lock.x, y - this.lock.y) > radius
+        && (!best || best.id !== this.lock.id)) this.lock = null;
+
+    // Fill the focused target (unless locked), drain all others.
     const dt = this.lastTime ? Math.min(now - this.lastTime, this.cfg.gaze.maxDtMs) : 0;
     this.lastTime = now;
     const step = dt / this.settings.dwellMs;
     for (const t of active) {
       const old = this.progress.get(t.id) || 0;
       const p = best && t.id === best.id
-        ? Math.min(1, old + step)
+        ? (this.lock ? old : Math.min(1, old + step))
         : Math.max(0, old - step * this.cfg.gaze.decayFactor);
       if (p > 0) this.progress.set(t.id, p); else this.progress.delete(t.id);
     }
@@ -141,6 +160,10 @@ export class GazeTargets {
 
     this.history.push({ t: now, id: this.focusId, armed, progress });
     while (this.history.length && now - this.history[0].t > this.cfg.gaze.historyMs) this.history.shift();
+
+    if (this.activation === 'dwell' && armed && best.onBlink) {
+      this.activate(best, 'onBlink', `dwell complete (${this.settings.dwellMs} ms)`);
+    }
   }
 
   setFocus(id, armed) {
@@ -174,8 +197,8 @@ export class GazeTargets {
    * Debug output for blinks (CONFIG.debug.logBlinks), in the browser console.
    * Every line starts with [blink #n] so all lines about one blink can be found together.
    */
-  log(msg) {
-    if (this.cfg.debug?.logBlinks) console.info(`%c[blink #${this.blinkNo}]%c ${msg}`, 'color:#9cc4ff;font-weight:bold', '');
+  log(msg, tag = `blink #${this.blinkNo}`) {
+    if (this.cfg.debug?.logBlinks) console.info(`%c[${tag}]%c ${msg}`, 'color:#9cc4ff;font-weight:bold', '');
   }
 
   /** Process one blink from GazeInput. */
@@ -188,6 +211,7 @@ export class GazeTargets {
     const gap = quickRepeat ? `, ${Math.round(sincePrev)} ms after the previous one` : '';
 
     if (this.frozen) { this.log(`${kind}${gap} ignored: a pursuit slider is being followed`); return; }
+    if (this.activation === 'dwell') { this.log(`${kind} ignored: activation is by dwell only`); return; }
 
     // Which target was armed just before the eyes closed?
     let entry;
@@ -244,11 +268,13 @@ export class GazeTargets {
   activate(target, handler, gesture) {
     this.progress.set(target.id, 0);       // a new full dwell is needed to activate again
     if (target.id === this.focusId) this.setFocus(target.id, false);
+    if (this.activation === 'dwell' && this.lastPoint) this.lock = { id: target.id, ...this.lastPoint };
     for (const el of elementsOf(target)) {
       el.classList.add('gaze-activated');
       setTimeout(() => el.classList.remove('gaze-activated'), 250);
     }
     const result = target[handler]();
-    this.log(`${gesture} on "${target.id}" → ${result || '(action ran)'}`);
+    const tag = this.activation === 'dwell' ? 'dwell' : undefined;
+    this.log(`${gesture} on "${target.id}" → ${result || '(action ran)'}`, tag);
   }
 }

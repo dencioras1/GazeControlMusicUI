@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gaze Grid Sequencer</title>
+  <!--
+    Layout test 1: traditional 8 x 8 grid sequencer.
+    Rows = tappers, columns = beats; the playhead moves left to right.
+    Activation: dwell only (CONFIG.activation), so it works with a Tobii that only moves the pointer.
+    Code: interface/js/grid-app.js (start reading there), styling: interface/css/grid.css
+  -->
+  <link rel="stylesheet" href="interface/css/interface.css" />
+  <link rel="stylesheet" href="interface/css/grid.css" />
+</head>
+<body>
+  <!-- Developer toolbar: mouse-operated, for the experimenter. Not a gaze target. -->
+  <header id="devbar">
+    <nav><a href="interface.html">Pie interface</a> · <b>Grid</b> · <a href="context-switch.html">Context switch</a></nav>
+    <span class="sep"></span>
+    <button id="devMouse">Use mouse / Tobii</button>
+    <button id="devEye">Use webcam</button>
+    <button id="devCalibrate">Calibrate</button>
+    <label><input type="checkbox" id="devCamera" /> camera</label>
+    <label>BPM <input type="number" id="devBpm" min="20" max="300" step="1" /></label>
+    <label><input type="checkbox" id="devSound" /> sound</label>
+    <span id="devStatus"></span>
+  </header>
+
+  <!-- Gaze area -->
+  <main id="stage">
+    <section id="gridArea">
+      <div id="grid"></div>
+    </section>
+
+    <section id="controls">
+      <div class="info" id="info"></div>
+      <div class="gbtn" id="btnPlay">▶ Play</div>
+      <div class="gbtn" id="btnPause">❚❚ Pause</div>
+      <div class="gbtn" id="btnStop">■ Stop</div>
+      <div class="gbtn" id="btnClear">Clear all<small id="clearHint">look again to confirm</small></div>
+      <div class="gbtn" id="btnDwell">Dwell<small id="dwellValue"></small></div>
+      <div class="gbtn" id="btnCursor">Cursor<small id="cursorValue"></small></div>
+    </section>
+  </main>
+
+  <!-- Settings dialog: shows one pursuit slider at a time -->
+  <div id="modal">
+    <div class="slider-host" id="sliderDwell"></div>
+    <div class="slider-host" id="sliderCursor"></div>
+    <div class="gbtn" id="btnDone">Done</div>
+  </div>
+
+  <!-- Area cursor: circle around the gaze point, fills while dwelling -->
+  <div id="gazeCursor"></div>
+
+  <script src="vendor/webgazer/webgazer.js"></script>
+  <script type="module" src="interface/js/grid-app.js"></script>
+</body>
+</html>
