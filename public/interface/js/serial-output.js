@@ -34,11 +34,11 @@
  *   is the hook for B.
  */
 
-const SEND_TO_DEVICE = true;   // TODO(serial): set to true once the hardware works
+const SEND_TO_DEVICE = true;
 const LOG_TO_CONSOLE = true;     // print every message that would be sent
 const BAUD_RATE = 57600;        // must match RS485_BAUD / CONTROL_BAUD in the firmware's Config.h
 
-let port = null;
+let port = 22;
 let writer = null;
 
 const hex = (bytes) => bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
