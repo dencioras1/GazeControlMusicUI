@@ -29,11 +29,9 @@
   <main id="stage">
     <section id="pies">
       <div class="pie">
-        <div class="pie-title">Tappers</div>
         <div class="pie-host" id="tapperPie"></div>
       </div>
       <div class="pie">
-        <div class="pie-title" id="beatPieTitle">Beats</div>
         <div class="pie-host" id="beatPie"></div>
       </div>
     </section>
@@ -42,15 +40,29 @@
       <div class="gbtn" id="btnPlay">▶ Play</div>
       <div class="gbtn" id="btnPause">❚❚ Pause</div>
       <div class="gbtn" id="btnStop">■ Stop</div>
-      <div class="gbtn" id="btnDwell">Dwell<small id="dwellValue"></small></div>
-      <div class="gbtn" id="btnCursor">Cursor<small id="cursorValue"></small></div>
+      <div class="gbtn" id="btnBpm">Tempo<small id="bpmValue"></small></div>
+      <div class="gbtn" id="btnSettings">Settings</div>
     </section>
   </main>
 
-  <!-- Settings dialog: shows one pursuit slider at a time -->
+  <!-- Settings screen: gaze settings, one button per setting. The pattern keeps playing. -->
+  <div id="settingsScreen">
+    <div class="settings-title">Settings</div>
+    <section id="settingsButtons">
+      <div class="gbtn" id="btnDwell">Dwell time<small id="dwellValue"></small></div>
+      <div class="gbtn" id="btnCursor">Cursor size<small id="cursorValue"></small></div>
+      <div class="gbtn" id="btnMode">Activation<small id="modeValue"></small></div>
+    </section>
+    <section class="side-controls">
+      <div class="gbtn" id="btnBack">Back</div>
+    </section>
+  </div>
+
+  <!-- Slider dialog: shows one pursuit slider at a time -->
   <div id="modal">
     <div class="slider-host" id="sliderDwell"></div>
     <div class="slider-host" id="sliderCursor"></div>
+    <div class="slider-host" id="sliderBpm"></div>
     <div class="gbtn" id="btnDone">Done</div>
   </div>
 

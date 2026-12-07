@@ -21,7 +21,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const OUTER_R = 96;    // outer edge of the segments
 const INNER_R = 40;    // inner edge of the segments
 const HUB_R = 34;      // centre circle
-const GAP_DEG = 1.5;   // visual gap between segments
+const GAP = 2.5;       // visual gap between segments, same width from the hub to the edge
 const LABEL_R = (OUTER_R + INNER_R) / 2;
 
 const svgEl = (tag, attrs = {}) => {
@@ -36,13 +36,23 @@ const polar = (r, deg) => {
   return [r * Math.cos(a), r * Math.sin(a)];
 };
 
-/** SVG path of one ring segment between two angles. */
+/** Angle (degrees) that half the gap takes up at radius r. */
+const halfGapDeg = (r) => (Math.asin(GAP / 2 / r) * 180) / Math.PI;
+
+/**
+ * SVG path of one ring segment between two angles (the segment boundaries).
+ * Each edge is moved GAP / 2 sideways from its boundary line, so the gap
+ * between neighbours has the same width everywhere: it takes up a larger
+ * angle near the hub than at the outer edge.
+ */
 function segmentPath(startDeg, endDeg) {
-  const [x1, y1] = polar(OUTER_R, startDeg);
-  const [x2, y2] = polar(OUTER_R, endDeg);
-  const [x3, y3] = polar(INNER_R, endDeg);
-  const [x4, y4] = polar(INNER_R, startDeg);
-  const large = endDeg - startDeg > 180 ? 1 : 0;
+  const go = halfGapDeg(OUTER_R);
+  const gi = halfGapDeg(INNER_R);
+  const [x1, y1] = polar(OUTER_R, startDeg + go);
+  const [x2, y2] = polar(OUTER_R, endDeg - go);
+  const [x3, y3] = polar(INNER_R, endDeg - gi);
+  const [x4, y4] = polar(INNER_R, startDeg + gi);
+  const large = endDeg - startDeg - 2 * go > 180 ? 1 : 0;
   return `M${x1} ${y1} A${OUTER_R} ${OUTER_R} 0 ${large} 1 ${x2} ${y2} `
        + `L${x3} ${y3} A${INNER_R} ${INNER_R} 0 ${large} 0 ${x4} ${y4} Z`;
 }
@@ -65,7 +75,7 @@ export class PieMenu {
     const span = 360 / this.count;
     this.segments = labels.map((text, i) => {
       const g = svgEl('g', { class: 'seg' });
-      g.appendChild(svgEl('path', { d: segmentPath(i * span + GAP_DEG / 2, (i + 1) * span - GAP_DEG / 2) }));
+      g.appendChild(svgEl('path', { d: segmentPath(i * span, (i + 1) * span) }));
       const [lx, ly] = polar(LABEL_R, (i + 0.5) * span);
       const label = svgEl('text', { x: lx, y: ly, class: 'seg-label' });
       label.textContent = text;

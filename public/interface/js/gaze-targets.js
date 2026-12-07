@@ -94,6 +94,18 @@ export class GazeTargets {
     if (this.activation === 'dwell' && this.lastPoint) this.lock = { id: null, ...this.lastPoint };
   }
 
+  /**
+   * Switch between 'blink' and 'dwell' while running. In 'dwell' mode the
+   * target in focus is locked (as after an activation), so the button that
+   * switched the mode doesn't fire again on its own.
+   */
+  setActivation(mode) {
+    const focus = this.focusId;
+    this.activation = mode;
+    this.resetState();
+    if (mode === 'dwell' && this.lastPoint) this.lock = { id: focus, ...this.lastPoint };
+  }
+
   /** Freeze focus and blinks (used while a pursuit slider is followed). */
   setFrozen(frozen) {
     this.frozen = frozen;

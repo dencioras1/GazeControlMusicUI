@@ -60,7 +60,6 @@ body {
 }
 #pies { display: flex; gap: var(--gap); min-width: 0; min-height: 0; }
 .pie { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.pie-title { text-align: center; color: var(--muted); font-size: 1.1rem; padding-bottom: 4px; }
 .pie-host { flex: 1; min-height: 0; display: flex; }
 .pie-svg { width: 100%; height: 100%; }
 
@@ -82,7 +81,7 @@ body {
 .seg path { fill: var(--surface); stroke: var(--line); stroke-width: 1; transition: fill .12s; }
 .seg-label { fill: var(--text); font-size: 15px; text-anchor: middle; dominant-baseline: central; }
 .seg.has-notes .seg-label { fill: var(--note); font-weight: 700; }
-.seg.selected path { fill: #26324a; stroke: var(--accent); stroke-width: 2; }
+.seg.selected path { fill: #26324a; stroke: var(--accent); }   /* same border width as the other segments */
 .seg.note path { fill: var(--note); }
 .seg.note .seg-label { fill: var(--bg); }
 .seg.playing path { fill: var(--play); }
@@ -124,6 +123,21 @@ body {
   background: var(--bg);
 }
 #modal.show { display: grid; }
+
+/* ----- Settings screen (pie interface) ----- */
+#settingsScreen {
+  position: fixed; inset: var(--devbar-h) 0 0 0; z-index: 10;
+  display: none;
+  grid-template-columns: 1fr minmax(150px, 15vw);
+  grid-template-rows: auto 1fr;
+  gap: var(--gap); padding: var(--gap);
+  background: var(--bg);
+}
+#settingsScreen.show { display: grid; }
+.settings-title { grid-column: 1 / -1; color: var(--muted); font-size: 1.3rem; }
+#settingsButtons { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap); min-height: 0; }
+#settingsButtons .gbtn { font-size: clamp(1.1rem, 2.4vw, 2rem); }
+.side-controls { display: flex; flex-direction: column; gap: var(--gap); min-height: 0; }
 .slider-host { display: flex; min-height: 0; }
 .slider-host[hidden] { display: none; }
 .pursuit-svg { width: 100%; height: 100%; }

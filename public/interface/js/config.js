@@ -24,10 +24,11 @@ export const CONFIG = {
     historyMs: 1500,          // how much gaze history is kept for that lookup
   },
 
-  /** Ranges of the two pursuit sliders (app.js) */
+  /** Ranges of the pursuit sliders (app.js, page-common.js) */
   settings: {
     dwell:  { min: 200, max: 2000, step: 1 },   // ms
     cursor: { min: 20,  max: 250,  step: 1 },   // px
+    bpm:    { min: 20,  max: 300,  step: 1 },   // beats per minute (pie interface; same range as the BPM box in the toolbars)
   },
 
   /** Blink detection from the webcam (gaze-input.js) */
