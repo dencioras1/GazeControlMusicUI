@@ -7,7 +7,7 @@
   <!--
     Layout test 1: traditional 8 x 8 grid sequencer.
     Rows = tappers, columns = beats; the playhead moves left to right.
-    Activation: CONFIG.activation.grid ('dwell' or 'blink'), or ?activation=dwell|blink in the URL.
+    Activation: switched on the settings screen (stored per device); ?activation=dwell|blink in the URL overrides it.
     Code: interface/js/grid-app.js (start reading there), styling: interface/css/grid.css
   -->
   <link rel="stylesheet" href="interface/css/interface.css" />
@@ -22,8 +22,7 @@
     <button id="devEye" class="webgazer-only" hidden>Use webcam</button>
     <button id="devCalibrate" class="webgazer-only" hidden>Calibrate</button>
     <label class="webgazer-only" hidden><input type="checkbox" id="devCamera" /> camera</label>
-    <label>BPM <input type="number" id="devBpm" min="20" max="300" step="1" /></label>
-    <label><input type="checkbox" id="devSound" /> sound</label>
+    <label><input type="checkbox" id="devSound" /> Browser sounds</label>
     <button id="devSerial" title="">Connect squid</button>
     <span id="devStatus"></span>
   </header>
@@ -35,18 +34,31 @@
     </section>
 
     <section id="controls">
-      <div class="info" id="info"></div>
       <div class="gbtn" id="btnPlay">▶ Play</div>
       <div class="gbtn" id="btnPause">❚❚ Pause</div>
       <div class="gbtn" id="btnStop">■ Stop</div>
       <div class="gbtn" id="btnClear">Clear all<small id="clearHint">look again to confirm</small></div>
-      <div class="gbtn" id="btnDwell">Dwell<small id="dwellValue"></small></div>
-      <div class="gbtn" id="btnCursor">Cursor<small id="cursorValue"></small></div>
+      <div class="gbtn" id="btnBpm">Tempo<small id="bpmValue"></small></div>
+      <div class="gbtn" id="btnSettings">Settings</div>
     </section>
   </main>
 
-  <!-- Settings dialog: shows one pursuit slider at a time -->
+  <!-- Settings screen: gaze settings, one button per setting. The pattern keeps playing. -->
+  <div id="settingsScreen">
+    <div class="settings-title">Settings</div>
+    <section id="settingsButtons">
+      <div class="gbtn" id="btnDwell">Dwell time<small id="dwellValue"></small></div>
+      <div class="gbtn" id="btnCursor">Cursor size<small id="cursorValue"></small></div>
+      <div class="gbtn" id="btnMode">Activation<small id="modeValue"></small></div>
+    </section>
+    <section class="side-controls">
+      <div class="gbtn" id="btnBack">Back</div>
+    </section>
+  </div>
+
+  <!-- Slider dialog: shows one pursuit slider at a time -->
   <div id="modal">
+    <div class="slider-host" id="sliderBpm"></div>
     <div class="slider-host" id="sliderDwell"></div>
     <div class="slider-host" id="sliderCursor"></div>
     <div class="gbtn" id="btnDone">Done</div>

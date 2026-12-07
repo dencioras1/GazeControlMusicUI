@@ -7,8 +7,8 @@
   <!--
     Layout test 2: context switching (after Eyejam, Morimoto et al. 2015) applied to
     sequencer performance. Two identical keyboards of 8 tappers, separated by a bridge.
-    Moving the gaze across the bridge plays a tapper and records it into the loop,
-    quantized to the nearest beat. The bridge shows the tempo and timing feedback.
+    Moving the gaze across the bridge (to either keyboard) plays a tapper and records it
+    into the loop, quantized to the nearest beat. The bridge shows the tempo and timing feedback.
     Code: interface/js/cs-app.js (start reading there), interface/js/context-switch.js
     Styling: interface/css/context-switch.css
   -->
@@ -24,10 +24,7 @@
     <button id="devEye" class="webgazer-only" hidden>Use webcam</button>
     <button id="devCalibrate" class="webgazer-only" hidden>Calibrate</button>
     <label class="webgazer-only" hidden><input type="checkbox" id="devCamera" /> camera</label>
-    <label>BPM <input type="number" id="devBpm" min="20" max="300" step="1" /></label>
-    <label><input type="checkbox" id="devQuantize" /> quantize</label>
-    <label><input type="checkbox" id="devSound" /> sound</label>
-    <button id="devLog">Download hit log</button>
+    <label><input type="checkbox" id="devSound" /> Browser sounds</label>
     <button id="devSerial" title="">Connect squid</button>
     <span id="devStatus"></span>
   </header>
@@ -61,13 +58,27 @@
       <div class="gbtn" id="btnRec">● Rec<small id="recValue"></small></div>
       <div class="gbtn" id="btnUndo">↶ Undo</div>
       <div class="gbtn" id="btnClear">Clear all<small id="clearHint">look again to confirm</small></div>
-      <div class="gbtn" id="btnDwell">Dwell<small id="dwellValue"></small></div>
-      <div class="gbtn" id="btnCursor">Cursor<small id="cursorValue"></small></div>
+      <div class="gbtn" id="btnBpm">Tempo<small id="bpmValue"></small></div>
+      <div class="gbtn" id="btnSettings">Settings</div>
     </section>
   </main>
 
-  <!-- Settings dialog: shows one pursuit slider at a time -->
+  <!-- Settings screen: gaze settings, one button per setting. The loop keeps playing. -->
+  <div id="settingsScreen">
+    <div class="settings-title">Settings</div>
+    <section id="settingsButtons">
+      <div class="gbtn" id="btnDwell">Dwell time<small id="dwellValue"></small></div>
+      <div class="gbtn" id="btnCursor">Cursor size<small id="cursorValue"></small></div>
+      <div class="gbtn" id="btnMode">Activation<small id="modeValue"></small></div>
+    </section>
+    <section class="side-controls">
+      <div class="gbtn" id="btnBack">Back</div>
+    </section>
+  </div>
+
+  <!-- Slider dialog: shows one pursuit slider at a time -->
   <div id="modal">
+    <div class="slider-host" id="sliderBpm"></div>
     <div class="slider-host" id="sliderDwell"></div>
     <div class="slider-host" id="sliderCursor"></div>
     <div class="gbtn" id="btnDone">Done</div>

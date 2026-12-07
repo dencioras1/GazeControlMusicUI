@@ -5,9 +5,11 @@
  *          [ dwell buttons: play, pause, stop, rec, undo, clear, settings ]
  *
  * Both keyboards hold the same 8 keys, one per tapper. Moving the gaze across
- * the bridge to the other keyboard plays a tapper at that moment (see
+ * the bridge into a keyboard plays a tapper at that moment; with
+ * CONFIG.contextSwitch.sameSide a dip into the bridge and back to the same
+ * keyboard counts too, so either side can be played at any time (see
  * context-switch.js). While the loop plays and Rec is on, the hit is written
- * into the pattern:
+ * into the pattern (CONFIG.quantize.enabled):
  *
  *   quantize on   the hit goes to the NEAREST beat: if it came in the second
  *                 half of a beat it is counted as an early hit on the next one
@@ -17,34 +19,35 @@
  * beats 1 and 5), the playhead over the 8 beats, a meter showing how early or
  * late the last hit was, and the whole pattern (the "score").
  *
- * Every hit is also logged (console + "Download hit log" in the toolbar) with
- * its offset from the beat, for analysing timing accuracy afterwards.
+ * Every hit is also logged in the console (type hitLog, or console.table(hitLog))
+ * with its offset from the beat, for analysing timing accuracy afterwards.
  *
- * The buttons use dwell activation (CONFIG.activation.contextSwitch); the keyboards use no
- * dwell at all.
+ * The buttons use dwell or blink activation, switched on the settings screen
+ * (stored per device, like tempo, dwell time and cursor size); the keyboards
+ * use no dwell at all.
  */
 import { CONFIG } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
 import { ContextSwitch } from './context-switch.js';
-import { rectTarget, setupSettings, setupDevBar } from './page-common.js';
+import { rectTarget, loadStoredSettings, setupSettingsScreen, setupDevBar } from './page-common.js';
 import * as audio from './audio.js';
 import * as serialOut from './serial-output.js';
 
 const $ = (id) => document.getElementById(id);
 
-const settings = {
-  dwellMs: CONFIG.gaze.defaultDwellMs,
-  cursorRadius: CONFIG.gaze.defaultCursorRadius,
-};
+const STORE_KEY = 'gazeContextSwitch.settings';
+const stored = loadStoredSettings(STORE_KEY, 'contextSwitch', CONFIG);
+const settings = stored.settings;      // { dwellMs, cursorRadius }, changed on the settings screen
 
 const gazeInput = new GazeInput(CONFIG);
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: CONFIG.activation.contextSwitch });
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: stored.activation });
 const seq = new Sequencer(CONFIG.sequencer);
+seq.bpm = stored.bpm;
 
 let recording = CONFIG.contextSwitch.recordOnStart;
-let quantize = CONFIG.quantize.enabled;
+const quantize = CONFIG.quantize.enabled;
 const undoStack = [];            // [{ tapper, step }] notes added by live hits, newest last
 const skipOnce = new Set();      // 'tapper-step': just played live, don't sound again on the coming beat
 const hitLog = [];               // one entry per hit, see onHit()
@@ -116,7 +119,6 @@ const cs = new ContextSwitch({
  */
 function onHit(tapper, side, time) {
   for (const k of [keys[0][tapper], keys[1][tapper]]) flash(k, 'hit', 220);
-  renderSides(side);
   audio.hit(tapper);
   serialOut.liveHit(tapper);
 
@@ -172,12 +174,6 @@ function showHit(text, fraction) {
   }
 }
 
-/** Dim the keyboard just played from: the next note is on the other side. */
-function renderSides(playedSide) {
-  $('kbdLeft').classList.toggle('spent', playedSide === 0);
-  $('kbdRight').classList.toggle('spent', playedSide === 1);
-}
-
 // ---------------------------------------------------------------------------
 // Buttons (dwell)
 // ---------------------------------------------------------------------------
@@ -209,16 +205,7 @@ button('btnClear', () => {
   setTimeout(renderButtons, 4100);
   return 'clear all: look away and back within 4 s to confirm';
 });
-button('btnDwell', () => { openSettings('dwell'); return 'open dwell-time slider'; });
-button('btnCursor', () => { openSettings('cursor'); return 'open cursor-size slider'; });
-
-// While the settings dialog is open the keyboards must not play.
-const openSettings = setupSettings({
-  targets, settings, cfg: CONFIG,
-  onChange: () => renderButtons(),
-  onOpen: () => { cs.enabled = false; },
-  onClose: () => { cs.enabled = true; cs.reset(); renderSides(null); },
-});
+// Tempo, Settings and the settings screen: set up with the toolbar below.
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -246,8 +233,7 @@ function renderButtons() {
   $('recValue').textContent = recording ? 'on' : 'off';
   $('recBadge').hidden = !recording;
   $('btnClear').classList.toggle('confirm', performance.now() < clearArmedUntil);
-  $('dwellValue').textContent = `${settings.dwellMs} ms`;
-  $('cursorValue').textContent = `${settings.cursorRadius} px`;
+  $('clearHint').textContent = targets.activation === 'blink' ? 'blink again to confirm' : 'look again to confirm';
   $('bpmText').textContent = seq.bpm;
   document.body.style.setProperty('--beat-ms', `${Math.round(seq.stepMs)}ms`);
 }
@@ -314,20 +300,14 @@ window.addEventListener('pointermove', (e) => {
 gazeInput.on('blink', (blink) => targets.handleBlink(blink));
 gazeInput.on('eyes', (closed) => $('gazeCursor').classList.toggle('eyes-closed', closed));
 
-const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG });
+const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG, inputHint: false });
 serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
-
-$('devQuantize').checked = quantize;
-$('devQuantize').onchange = () => { quantize = $('devQuantize').checked; };
-
-$('devLog').onclick = () => {
-  const blob = new Blob([JSON.stringify({ config: CONFIG, hits: hitLog }, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `cs-hits-${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-};
+setupSettingsScreen({
+  storeKey: STORE_KEY, targets, seq, settings, cfg: CONFIG,
+  restartMouse: devBar.restartMouse, onChange: renderButtons,
+  // The keyboards only play on the main screen (csActive); start fresh when back there.
+  onScreen: (which) => { if (which === 'main') cs.reset(); },
+});
 
 renderScore();
 renderPlayhead();

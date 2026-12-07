@@ -25,6 +25,10 @@
  * elsewhere (e.g. coming back from the buttons below) plays nothing, even if it
  * is the other keyboard; the next crossing does.
  *
+ * CONFIG.contextSwitch.sameSide (default true): a dip into the bridge and back
+ * into the SAME keyboard also plays, so either side can be played at any time.
+ * With false, notes must alternate left - right - left (original Eyejam).
+ *
  * Gaze outside the keyboards and the bridge (e.g. on the buttons) is ignored
  * and does not reset anything.
  */
@@ -60,7 +64,7 @@ export class ContextSwitch {
 
   reset() {
     this.side = null;          // keyboard the gaze is in now (0, 1) or null (bridge / elsewhere)
-    this.homeSide = null;      // keyboard the last note was played from ('arrive') / gaze was last in ('leave')
+    this.homeSide = null;      // keyboard the gaze was last in (played from / looked around in)
     this.lastKey = [null, null];  // per side: key last looked at
     this.landing = null;       // { side, key, since } while waiting for landingMs
     this.crossed = false;      // gaze passed through the bridge since it was last in homeSide
@@ -68,6 +72,9 @@ export class ContextSwitch {
 
   /** May entering the other keyboard count as a switch? */
   get allowed() { return !this.cfg.requireBridge || this.crossed; }
+
+  /** Is entering `side` a switch? The other keyboard always; the same one only after a bridge dip (sameSide). */
+  isSwitch(side) { return side !== this.homeSide || (this.cfg.sameSide && this.crossed); }
 
   /** Which keyboard (0 = left, 1 = right) is at (x, y), or null. */
   sideAt(x, y) {
@@ -98,9 +105,9 @@ export class ContextSwitch {
     else this.handleArrive(side, key, now);
   }
 
-  /** 'arrive': play the key landed on, once per switch to the other keyboard. */
+  /** 'arrive': play the key landed on, once per switch. */
   handleArrive(side, key, now) {
-    if (side === this.homeSide) { this.crossed = false; this.landing = null; return; }
+    if (!this.isSwitch(side)) { this.crossed = false; this.landing = null; return; }
     if (!this.allowed) {
       // Arrived without crossing the bridge (e.g. from the buttons): play
       // nothing, but this keyboard is now the one to cross from.
@@ -122,9 +129,9 @@ export class ContextSwitch {
     }
   }
 
-  /** 'leave': on arrival in the other keyboard, play the key last looked at in the one left behind. */
+  /** 'leave': on a switch, play the key last looked at in the keyboard left behind. */
   handleLeave(side, key, now) {
-    if (side === this.homeSide || this.homeSide === null || !this.allowed) {
+    if (!this.isSwitch(side) || this.homeSide === null || !this.allowed) {
       if (side !== this.homeSide) this.lastKey = [null, null];   // arrived without crossing: start over here
       this.homeSide = side;
       this.crossed = false;

@@ -32,6 +32,7 @@ import { PieMenu } from './pie-menu.js';
 import { PursuitSlider } from './pursuit-slider.js';
 import { runCalibration } from './calibration.js';
 import * as serialOut from './serial-output.js';
+import * as audio from './audio.js';
 import { showWebGazerControls } from './page-common.js';
 
 const $ = (id) => document.getElementById(id);
@@ -265,6 +266,8 @@ seq.on('step', ({ step, tappers }) => {
   // Light up every tapper that hits on this beat, for most of the beat.
   const flashMs = Math.min(250, seq.stepMs * 0.6);
   for (const t of tappers) tapperPie.flashSegment(t, 'playing', flashMs);
+  audio.tick(step % 4 === 0);           // browser sounds, if switched on in the toolbar
+  for (const t of tappers) audio.hit(t);
   renderBeatPie();
   serialOut.stepPlayed(step, tappers);
 });
@@ -293,6 +296,10 @@ function renderDevBar() {
 
 showWebGazerControls();
 serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
+
+// Browser sounds (metronome + a tone per tapper), for testing without the squid
+audio.configure(CONFIG.audio);
+$('devSound').onchange = () => audio.enable($('devSound').checked);
 
 /** (Re)start mouse / Tobii input. A still pointer counts as a blink only in 'blink' mode. */
 function startMouse() {

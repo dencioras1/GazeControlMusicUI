@@ -90,6 +90,7 @@ export const CONFIG = {
     trigger: 'arrive',
     landingMs: 0,          // gaze must stay on the landing key this long before it plays (0 = at once)
     requireBridge: true,   // a switch only counts if the gaze passed through the bridge (not e.g. coming from the buttons)
+    sameSide: true,        // a dip into the bridge and back into the same keyboard also plays (false: notes must alternate sides)
     recordOnStart: true,   // record hits into the loop from the start (Rec button toggles it)
   },
 

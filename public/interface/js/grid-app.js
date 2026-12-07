@@ -4,8 +4,9 @@
  *   rows     tappers 1-8 (top to bottom)
  *   columns  beats 1-8; while playing, the playhead column moves left to right
  *
- * Every cell is a gaze target. Activation is CONFIG.activation.grid, or
- * ?activation=dwell|blink in the URL (see activationFor in config.js):
+ * Every cell is a gaze target. Activation is switched on the settings screen
+ * (stored per device, like tempo, dwell time and cursor size); the first time
+ * it is CONFIG.activation.grid, and ?activation=dwell|blink in the URL overrides it:
  *   'dwell'  look at a cell for the dwell time and the note toggles
  *   'blink'  dwell arms the cell, a blink toggles it
  * In 'dwell' mode, after a toggle, the gaze has to move
@@ -15,24 +16,24 @@
  * Same building blocks as the pie interface (app.js): GazeInput, GazeTargets,
  * Sequencer, PursuitSlider, serial-output.
  */
-import { CONFIG, activationFor } from './config.js';
+import { CONFIG } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
-import { rectTarget, setupSettings, setupDevBar } from './page-common.js';
+import { rectTarget, loadStoredSettings, setupSettingsScreen, setupDevBar } from './page-common.js';
 import * as audio from './audio.js';
 import * as serialOut from './serial-output.js';
 
 const $ = (id) => document.getElementById(id);
 
-const settings = {
-  dwellMs: CONFIG.gaze.defaultDwellMs,
-  cursorRadius: CONFIG.gaze.defaultCursorRadius,
-};
+const STORE_KEY = 'gazeGrid.settings';
+const stored = loadStoredSettings(STORE_KEY, 'grid', CONFIG);
+const settings = stored.settings;      // { dwellMs, cursorRadius }, changed on the settings screen
 
 const gazeInput = new GazeInput(CONFIG);
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: activationFor('grid') });
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: stored.activation });
 const seq = new Sequencer(CONFIG.sequencer);
+seq.bpm = stored.bpm;
 
 // ---------------------------------------------------------------------------
 // The grid: a header row with beat numbers, then one row per tapper
@@ -104,18 +105,11 @@ button('btnClear', () => {
   setTimeout(renderButtons, 4100);
   return 'clear all: activate again within 4 s to confirm';
 });
-button('btnDwell', () => { openSettings('dwell'); return 'open dwell-time slider'; });
-button('btnCursor', () => { openSettings('cursor'); return 'open cursor-size slider'; });
-
-if (targets.activation === 'blink') $('clearHint').textContent = 'blink again to confirm';
-
-const openSettings = setupSettings({ targets, settings, cfg: CONFIG, onChange: () => renderButtons() });
+// Tempo, Settings and the settings screen: set up with the toolbar below.
 
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
-
-const STATE_TEXT = { playing: '▶ playing', paused: '❚❚ paused', stopped: '■ stopped' };
 
 function renderCells() {
   for (let t = 0; t < seq.tappers; t++) {
@@ -137,10 +131,7 @@ function renderButtons() {
   $('btnPlay').classList.toggle('active', seq.state === 'playing');
   $('btnPause').classList.toggle('active', seq.state === 'paused');
   $('btnClear').classList.toggle('confirm', performance.now() < clearArmedUntil);
-  $('dwellValue').textContent = `${settings.dwellMs} ms`;
-  $('cursorValue').textContent = `${settings.cursorRadius} px`;
-  $('info').innerHTML = `${STATE_TEXT[seq.state]}<br><small>${seq.bpm} BPM`
-    + (seq.lastStep === null ? '' : ` · beat ${seq.lastStep + 1}`) + '</small>';
+  $('clearHint').textContent = targets.activation === 'blink' ? 'blink again to confirm' : 'look again to confirm';
 }
 
 // ---------------------------------------------------------------------------
@@ -164,11 +155,8 @@ seq.on('transport', (state) => {
   serialOut.transportChanged(state, seq.bpm);
 });
 
-seq.on('tempo', () => renderButtons());
-
 seq.on('step', ({ step, tappers }) => {
   renderPlayhead();
-  renderButtons();
   audio.tick(step % 4 === 0);
   const flashMs = Math.min(250, seq.stepMs * 0.6);
   for (const t of tappers) {
@@ -190,8 +178,12 @@ gazeInput.on('gaze', ({ x, y, t }) => targets.handleGaze(x, y, t));
 gazeInput.on('blink', (blink) => targets.handleBlink(blink));
 gazeInput.on('eyes', (closed) => $('gazeCursor').classList.toggle('eyes-closed', closed));
 
-const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG });
+const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG, inputHint: false });
 serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
+setupSettingsScreen({
+  storeKey: STORE_KEY, targets, seq, settings, cfg: CONFIG,
+  restartMouse: devBar.restartMouse, onChange: renderButtons,
+});
 
 renderCells();
 renderPlayhead();

@@ -38,19 +38,7 @@
 .cell.gaze-focus { border-color: var(--accent); }
 .cell.gaze-armed:not(.note) { background: var(--surface-2); }
 
-/* Info box above the buttons: not a gaze target */
-.info {
-  flex: 0 0 auto;
-  text-align: center; padding: 8px 4px;
-  color: var(--text); font-size: clamp(.9rem, 1.4vw, 1.3rem);
-}
-.info small { color: var(--muted); }
-
 .gbtn.confirm { border-color: #ff9b9b; color: #ff9b9b; }
 .gbtn #clearHint { display: none; }
 .gbtn.confirm #clearHint { display: block; }
 
-#devbar input[type=number] {
-  width: 4.2em; font: inherit; color: var(--text); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px;
-}

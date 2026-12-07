@@ -2,10 +2,12 @@
  * page-common.js — parts shared by the grid page (grid-app.js) and the
  * context-switch page (cs-app.js):
  *
- *   rectTarget()      register a rectangular element as a gaze target
- *   setupSettings()   the dwell-time / cursor-size dialog with pursuit sliders
- *   setupDevBar()     the experimenter's toolbar (input source, calibration,
- *                     tempo, sound)
+ *   rectTarget()          register a rectangular element as a gaze target
+ *   loadStoredSettings()  tempo, dwell, cursor and activation mode saved in the browser
+ *   setupSettingsScreen() settings screen (dwell, cursor, blink/dwell) + tempo
+ *                         slider, as on the pie interface
+ *   setupDevBar()         the experimenter's toolbar (input source, calibration,
+ *                         browser sounds)
  *
  * The original pie interface (app.js) has its own copies of these and is not
  * affected by this file.
@@ -33,46 +35,119 @@ export function rectTarget(targets, { id, el, onBlink, group = 'main' }) {
   return measure;
 }
 
+// ---------------------------------------------------------------------------
+// Stored settings + settings screen
+// ---------------------------------------------------------------------------
+
+const inRange = (v, { min, max }, fallback) => (Number.isFinite(v) && v >= min && v <= max ? v : fallback);
+const validMode = (m) => m === 'dwell' || m === 'blink';
+
 /**
- * Dwell-time and cursor-size dialog. Expects #modal, #sliderDwell,
- * #sliderCursor and #btnDone in the page.
- * @returns open(which), with which = 'dwell' | 'cursor'
+ * Settings remembered in this browser (localStorage, per device) under
+ * storeKey. Values out of range fall back to CONFIG. ?activation=dwell|blink
+ * in the URL overrides the stored activation mode.
+ * @param page 'grid' | 'contextSwitch' (key of CONFIG.activation)
+ * @returns { settings: { dwellMs, cursorRadius }, activation, bpm }
  */
-export function setupSettings({ targets, settings, cfg, onChange, onOpen, onClose }) {
-  const common = {
-    targets, cfg: cfg.pursuit, debug: cfg.debug, getCursorRadius: () => settings.cursorRadius,
+export function loadStoredSettings(storeKey, page, cfg) {
+  let stored = {};
+  try { stored = JSON.parse(localStorage.getItem(storeKey)) || {}; } catch { /* nothing stored */ }
+  const url = new URLSearchParams(location.search).get('activation');
+  return {
+    settings: {
+      dwellMs: inRange(stored.dwellMs, cfg.settings.dwell, cfg.gaze.defaultDwellMs),
+      cursorRadius: inRange(stored.cursorRadius, cfg.settings.cursor, cfg.gaze.defaultCursorRadius),
+    },
+    activation: validMode(url) ? url : validMode(stored.activation) ? stored.activation : cfg.activation[page],
+    bpm: inRange(stored.bpm, cfg.settings.bpm, cfg.sequencer.bpm),
   };
+}
+
+/**
+ * Settings screen and tempo slider, as on the pie interface. Expects in the page:
+ *   main screen      #btnBpm (with #bpmValue), #btnSettings
+ *   #settingsScreen  #btnDwell (#dwellValue), #btnCursor (#cursorValue), #btnMode (#modeValue), #btnBack
+ *   #modal           #sliderBpm, #sliderDwell, #sliderCursor, #btnDone
+ * Gaze target groups: 'main', 'settings', 'modal' + 'modal-<slider>'.
+ * Every change is saved under storeKey.
+ * @param restartMouse  restarts mouse input after a mode switch (still-pointer
+ *                      blinks only exist in 'blink' mode), see setupDevBar
+ * @param onChange      called after every change (to update the page)
+ * @param onScreen      called with 'main' | 'settings' | 'modal' when the screen changes
+ */
+export function setupSettingsScreen({ storeKey, targets, seq, settings, cfg, restartMouse, onChange = () => {}, onScreen = () => {} }) {
+  const save = () => {
+    try {
+      localStorage.setItem(storeKey, JSON.stringify({
+        dwellMs: settings.dwellMs, cursorRadius: settings.cursorRadius,
+        activation: targets.activation, bpm: seq.bpm,
+      }));
+    } catch { /* storage blocked: settings just aren't remembered */ }
+  };
+  const changed = () => { save(); render(); onChange(); };
+
+  const render = () => {
+    $('bpmValue').textContent = `${seq.bpm} BPM`;
+    $('dwellValue').textContent = `${settings.dwellMs} ms`;
+    $('cursorValue').textContent = `${settings.cursorRadius} px`;
+    $('modeValue').textContent = targets.activation === 'blink' ? 'blink (dwell, then blink)' : 'dwell only';
+  };
+
+  let screen = 'main';      // screen the slider dialog returns to
+  const showScreen = (which) => {
+    screen = which;
+    $('settingsScreen').classList.toggle('show', which === 'settings');
+    targets.setActiveGroups([which]);
+    onScreen(which);
+  };
+
+  const common = { targets, cfg: cfg.pursuit, debug: cfg.debug, getCursorRadius: () => settings.cursorRadius };
   const sliders = {
-    dwell: new PursuitSlider($('sliderDwell'), {
+    Bpm: new PursuitSlider($('sliderBpm'), {
+      id: 'sliderBpm', label: 'tempo (BPM)', group: 'modal-bpm',
+      ...cfg.settings.bpm, value: seq.bpm, format: (v) => `${v}`,
+      onChange: (v) => { seq.bpm = v; seq.emit('tempo', v); changed(); },   // from the next beat
+      ...common,
+    }),
+    Dwell: new PursuitSlider($('sliderDwell'), {
       id: 'sliderDwell', label: 'dwell time', group: 'modal-dwell',
       ...cfg.settings.dwell, value: settings.dwellMs, format: (v) => `${v} ms`,
-      onChange: (v) => { settings.dwellMs = v; onChange(); }, ...common,
+      onChange: (v) => { settings.dwellMs = v; changed(); }, ...common,
     }),
-    cursor: new PursuitSlider($('sliderCursor'), {
+    Cursor: new PursuitSlider($('sliderCursor'), {
       id: 'sliderCursor', label: 'cursor size', group: 'modal-cursor',
       ...cfg.settings.cursor, value: settings.cursorRadius, format: (v) => `${v} px`,
-      onChange: (v) => { settings.cursorRadius = v; onChange(); }, ...common,
+      onChange: (v) => { settings.cursorRadius = v; changed(); }, ...common,
     }),
   };
-
-  rectTarget(targets, {
-    id: 'btnDone', el: $('btnDone'), group: 'modal',
-    onBlink: () => {
-      $('modal').classList.remove('show');
-      targets.setActiveGroups(['main']);
-      onClose?.();
-      return `close settings (dwell ${settings.dwellMs} ms, cursor ${settings.cursorRadius} px)`;
-    },
-  });
-
-  return function open(which) {
-    $('sliderDwell').hidden = which !== 'dwell';
-    $('sliderCursor').hidden = which !== 'cursor';
+  const openSlider = (which) => {
+    for (const k of Object.keys(sliders)) $(`slider${k}`).hidden = k !== which;
     $('modal').classList.add('show');
-    sliders[which].measure();            // its size is only known once visible
-    targets.setActiveGroups(['modal', `modal-${which}`]);
-    onOpen?.();
+    sliders[which].measure();             // its size is only known once visible
+    targets.setActiveGroups(['modal', `modal-${which.toLowerCase()}`]);
+    onScreen('modal');
   };
+
+  const button = (id, onBlink, group) => rectTarget(targets, { id, el: $(id), group, onBlink });
+  button('btnBpm', () => { openSlider('Bpm'); return 'open tempo slider'; }, 'main');
+  button('btnSettings', () => { showScreen('settings'); return 'open settings'; }, 'main');
+  button('btnDwell', () => { openSlider('Dwell'); return 'open dwell-time slider'; }, 'settings');
+  button('btnCursor', () => { openSlider('Cursor'); return 'open cursor-size slider'; }, 'settings');
+  button('btnMode', () => {
+    const mode = targets.activation === 'blink' ? 'dwell' : 'blink';
+    targets.setActivation(mode);
+    restartMouse();
+    changed();
+    return `activation: ${mode}`;
+  }, 'settings');
+  button('btnBack', () => { showScreen('main'); return 'close settings'; }, 'settings');
+  button('btnDone', () => {
+    $('modal').classList.remove('show');
+    showScreen(screen);
+    return `close slider (tempo ${seq.bpm} BPM, dwell ${settings.dwellMs} ms, cursor ${settings.cursorRadius} px)`;
+  }, 'modal');
+
+  render();
 }
 
 /**
@@ -85,17 +160,20 @@ export function showWebGazerControls() {
 
 /**
  * Developer toolbar, operated with the mouse by the experimenter.
- * Expects #devbar, #devMouse, #devEye, #devCalibrate, #devCamera, #devStatus,
- * #devBpm and #devSound in the page.
+ * Expects #devbar, #devMouse, #devEye, #devCalibrate, #devCamera, #devStatus
+ * and #devSound ("Browser sounds") in the page. Tempo is set with the gaze
+ * slider (setupSettingsScreen).
+ * @param inputHint  show which input / activation is in use in #devStatus
+ * @returns { setStatus, startMouse, restartMouse }
  */
-export function setupDevBar({ gazeInput, targets, seq, cfg }) {
+export function setupDevBar({ gazeInput, targets, seq, cfg, inputHint = true }) {
   const setStatus = (text) => { $('devStatus').textContent = text; };
   showWebGazerControls();
-  const blinkMode = targets.activation === 'blink';
-  const stillBlinks = blinkMode && cfg.stillBlink?.enabled;
-  const activationHint = !blinkMode
+  // Read at use, as the activation mode can be switched on the settings screen.
+  const stillBlinks = () => targets.activation === 'blink' && !!cfg.stillBlink?.enabled;
+  const activationHint = () => (targets.activation !== 'blink'
     ? 'dwell mode: targets activate after the dwell time, no click or blink needed'
-    : `blink mode: dwell, then blink${stillBlinks ? ' (pointer still, then moves)' : ''}, click or B`;
+    : `blink mode: dwell, then blink${stillBlinks() ? ' (pointer still, then moves)' : ''}, click or B`);
 
   const render = () => {
     const wg = gazeInput.mode === 'webgazer';
@@ -106,10 +184,15 @@ export function setupDevBar({ gazeInput, targets, seq, cfg }) {
   };
 
   $('devMouse').onclick = () => {
-    gazeInput.useMouse($('devbar'), { stillBlinks });
+    gazeInput.useMouse($('devbar'), { stillBlinks: stillBlinks() });
     targets.resetState();
-    setStatus(`Input: mouse / Tobii pointer — ${activationHint}`);
+    setStatus(inputHint ? `Input: mouse / Tobii pointer — ${activationHint()}` : '');
     render();
+  };
+
+  /** Restart mouse input (if in use) without touching the gaze targets' state. */
+  const restartMouse = () => {
+    if (gazeInput.mode === 'mouse') gazeInput.useMouse($('devbar'), { stillBlinks: stillBlinks() });
   };
 
   $('devEye').onclick = async () => {
@@ -118,7 +201,7 @@ export function setupDevBar({ gazeInput, targets, seq, cfg }) {
       await gazeInput.useWebGazer();
       targets.resetState();
       window.webgazer.showVideoPreview($('devCamera').checked);
-      setStatus(`Input: webcam eye tracker — calibrate first; ${activationHint}`);
+      setStatus(`Input: webcam eye tracker — calibrate first; ${activationHint()}`);
     } catch (e) {
       setStatus(`Eye tracker failed: ${e?.message || e}`);
       $('devMouse').onclick();
@@ -138,18 +221,9 @@ export function setupDevBar({ gazeInput, targets, seq, cfg }) {
     if (gazeInput.mode === 'webgazer') window.webgazer.showVideoPreview($('devCamera').checked);
   };
 
-  // Tempo: takes effect from the next beat
-  $('devBpm').value = seq.bpm;
-  $('devBpm').onchange = () => {
-    const v = Math.round(Number($('devBpm').value));
-    if (v >= 20 && v <= 300) seq.bpm = v;
-    $('devBpm').value = seq.bpm;
-    seq.emit('tempo', seq.bpm);
-  };
-
   audio.configure(cfg.audio);
   $('devSound').onchange = () => audio.enable($('devSound').checked);
 
   window.addEventListener('beforeunload', () => gazeInput.stop());
-  return { setStatus, startMouse: () => $('devMouse').onclick() };
+  return { setStatus, startMouse: () => $('devMouse').onclick(), restartMouse };
 }

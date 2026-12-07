@@ -25,7 +25,6 @@
   min-height: 0;
   transition: opacity .2s;
 }
-.kbd.spent { opacity: .55; }      /* just played from here: the next note is on the other side */
 
 .key {
   flex: 1;
@@ -112,7 +111,3 @@
 .gbtn #clearHint { display: none; }
 .gbtn.confirm #clearHint { display: block; }
 
-#devbar input[type=number] {
-  width: 4.2em; font: inherit; color: var(--text); background: var(--surface);
-  border: 1px solid var(--line); border-radius: 6px; padding: 2px 4px;
-}
