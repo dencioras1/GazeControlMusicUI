@@ -181,7 +181,7 @@ gazeInput.on('eyes', (closed) => $('gazeCursor').classList.toggle('eyes-closed',
 const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG, inputHint: false });
 serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
 setupSettingsScreen({
-  storeKey: STORE_KEY, targets, seq, settings, cfg: CONFIG,
+  storeKey: STORE_KEY, page: 'grid', targets, seq, settings, cfg: CONFIG, sound: stored.sound,
   restartMouse: devBar.restartMouse, onChange: renderButtons,
 });
 

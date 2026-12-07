@@ -303,7 +303,7 @@ gazeInput.on('eyes', (closed) => $('gazeCursor').classList.toggle('eyes-closed',
 const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG, inputHint: false });
 serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
 setupSettingsScreen({
-  storeKey: STORE_KEY, targets, seq, settings, cfg: CONFIG,
+  storeKey: STORE_KEY, page: 'contextSwitch', targets, seq, settings, cfg: CONFIG, sound: stored.sound,
   restartMouse: devBar.restartMouse, onChange: renderButtons,
   // The keyboards only play on the main screen (csActive); start fresh when back there.
   onScreen: (which) => { if (which === 'main') cs.reset(); },

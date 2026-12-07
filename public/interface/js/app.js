@@ -12,11 +12,12 @@
  *
  * Screens (gaze target groups):
  *   main            pies + Play / Pause / Stop / Tempo / Settings
- *   settings        settings screen: Dwell time / Cursor size / Activation / Back
+ *   settings        settings screen (shared with the other interfaces, see
+ *                   setupSettingsScreen in page-common.js)
  *   modal + modal-x one pursuit slider (x = bpm, dwell or cursor) + Done
  *
- * Tempo, dwell time, cursor size and activation mode are stored in the
- * browser (localStorage), so they survive a reload on that device.
+ * Tempo, dwell time, cursor size, activation mode and browser sounds are
+ * stored in the browser (localStorage), so they survive a reload on that device.
  *   serial-output  hooks where messages to the RhythmSquid will be sent
  *
  * Data flow:
@@ -29,11 +30,10 @@ import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
 import { PieMenu } from './pie-menu.js';
-import { PursuitSlider } from './pursuit-slider.js';
 import { runCalibration } from './calibration.js';
 import * as serialOut from './serial-output.js';
 import * as audio from './audio.js';
-import { showWebGazerControls } from './page-common.js';
+import { showWebGazerControls, loadStoredSettings, setupSettingsScreen } from './page-common.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -41,34 +41,14 @@ const $ = (id) => document.getElementById(id);
 // Shared state
 // ---------------------------------------------------------------------------
 
-// Stored settings (this device only). Values out of range fall back to CONFIG.
 const STORE_KEY = 'gazePie.settings';
-const stored = (() => { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; } })();
-const inRange = (v, { min, max }, fallback) => (Number.isFinite(v) && v >= min && v <= max ? v : fallback);
-const urlActivation = new URLSearchParams(location.search).get('activation');
-const validMode = (m) => m === 'dwell' || m === 'blink';
-
-/** Live settings, changed by the pursuit sliders and read by GazeTargets. */
-const settings = {
-  dwellMs: inRange(stored.dwellMs, CONFIG.settings.dwell, CONFIG.gaze.defaultDwellMs),
-  cursorRadius: inRange(stored.cursorRadius, CONFIG.settings.cursor, CONFIG.gaze.defaultCursorRadius),
-};
+const stored = loadStoredSettings(STORE_KEY, 'pie', CONFIG);
+const settings = stored.settings;      // { dwellMs, cursorRadius }, changed on the settings screen
 
 const gazeInput = new GazeInput(CONFIG);
-const startMode = validMode(urlActivation) ? urlActivation
-  : validMode(stored.activation) ? stored.activation : CONFIG.activation.pie;
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: startMode });
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: stored.activation });
 const seq = new Sequencer(CONFIG.sequencer);
-seq.bpm = inRange(stored.bpm, CONFIG.settings.bpm, seq.bpm);
-
-function saveSettings() {
-  try {
-    localStorage.setItem(STORE_KEY, JSON.stringify({
-      dwellMs: settings.dwellMs, cursorRadius: settings.cursorRadius,
-      activation: targets.activation, bpm: seq.bpm,
-    }));
-  } catch { /* storage blocked: settings just aren't remembered */ }
-}
+seq.bpm = stored.bpm;
 
 // ---------------------------------------------------------------------------
 // Pies
@@ -126,88 +106,11 @@ function addButton(id, onBlink, group = 'main') {
   });
 }
 
-// Main screen. Each action returns a short description for the blink debug log.
+// Each action returns a short description for the blink debug log.
 addButton('btnPlay', () => { const was = seq.state; seq.play(); return was === 'playing' ? 'play (already playing)' : `play (from beat ${seq.lastStep + 1})`; });
 addButton('btnPause', () => { const was = seq.state; seq.pause(); return was === 'playing' ? `pause at beat ${seq.lastStep + 1}` : `pause (not playing, nothing to do)`; });
 addButton('btnStop', () => { seq.stop(); return 'stop, back to beat 1'; });
-addButton('btnBpm', () => { openSlider('bpm'); return 'open tempo slider'; });
-addButton('btnSettings', () => { showScreen('settings'); return 'open settings'; });
-
-// Settings screen
-addButton('btnDwell', () => { openSlider('dwell'); return 'open dwell-time slider'; }, 'settings');
-addButton('btnCursor', () => { openSlider('cursor'); return 'open cursor-size slider'; }, 'settings');
-addButton('btnMode', () => {
-  const mode = targets.activation === 'blink' ? 'dwell' : 'blink';
-  setActivation(mode);
-  return `activation: ${mode}`;
-}, 'settings');
-addButton('btnBack', () => { showScreen('main'); return 'close settings'; }, 'settings');
-
-/** Switch blink / dwell activation while running, and remember it. */
-function setActivation(mode) {
-  targets.setActivation(mode);
-  // Blinks from a still pointer only exist in 'blink' mode.
-  if (gazeInput.mode === 'mouse') startMouse();
-  saveSettings();
-  renderButtons();
-}
-
-// ---------------------------------------------------------------------------
-// Screens: main, settings, and the slider dialog
-// ---------------------------------------------------------------------------
-
-let screen = 'main';      // screen the slider dialog returns to
-
-/** Show the main or the settings screen; only its targets react. */
-function showScreen(which) {
-  screen = which;
-  $('settingsScreen').classList.toggle('show', which === 'settings');
-  targets.setActiveGroups([which]);
-}
-
-const sliderOpts = { targets, cfg: CONFIG.pursuit, debug: CONFIG.debug, getCursorRadius: () => settings.cursorRadius };
-const sliders = {
-  bpm: new PursuitSlider($('sliderBpm'), {
-    id: 'sliderBpm', label: 'tempo (BPM)', group: 'modal-bpm',
-    ...CONFIG.settings.bpm, value: seq.bpm,
-    format: (v) => `${v}`,
-    onChange: (v) => { seq.bpm = v; seq.emit('tempo', v); saveSettings(); renderButtons(); },   // from the next beat
-    ...sliderOpts,
-  }),
-  dwell: new PursuitSlider($('sliderDwell'), {
-    id: 'sliderDwell', label: 'dwell time', group: 'modal-dwell',
-    ...CONFIG.settings.dwell, value: settings.dwellMs,
-    format: (v) => `${v} ms`,
-    onChange: (v) => { settings.dwellMs = v; saveSettings(); renderButtons(); },
-    ...sliderOpts,
-  }),
-  cursor: new PursuitSlider($('sliderCursor'), {
-    id: 'sliderCursor', label: 'cursor size', group: 'modal-cursor',
-    ...CONFIG.settings.cursor, value: settings.cursorRadius,
-    format: (v) => `${v} px`,
-    onChange: (v) => { settings.cursorRadius = v; saveSettings(); renderButtons(); },
-    ...sliderOpts,
-  }),
-};
-
-addButton('btnDone', () => {
-  closeSlider();
-  return `close slider (tempo ${seq.bpm} BPM, dwell ${settings.dwellMs} ms, cursor ${settings.cursorRadius} px)`;
-}, 'modal');
-
-/** Show the dialog with one slider; only its targets and "Done" react. */
-function openSlider(which) {
-  for (const k of Object.keys(sliders)) $(`slider${k[0].toUpperCase()}${k.slice(1)}`).hidden = k !== which;
-  $('modal').classList.add('show');
-  sliders[which].measure();             // its size is only known once visible
-  targets.setActiveGroups(['modal', `modal-${which}`]);
-}
-
-/** Back to the screen the slider was opened from. */
-function closeSlider() {
-  $('modal').classList.remove('show');
-  showScreen(screen);
-}
+// Tempo, Settings and the settings screen: set up with the toolbar below.
 
 // ---------------------------------------------------------------------------
 // Rendering: keep what you see in line with the sequencer state
@@ -235,10 +138,6 @@ function renderBeatPie() {
 function renderButtons() {
   $('btnPlay').classList.toggle('active', seq.state === 'playing');
   $('btnPause').classList.toggle('active', seq.state === 'paused');
-  $('bpmValue').textContent = `${seq.bpm} BPM`;
-  $('dwellValue').textContent = `${settings.dwellMs} ms`;
-  $('cursorValue').textContent = `${settings.cursorRadius} px`;
-  $('modeValue').textContent = targets.activation === 'blink' ? 'blink (dwell, then blink)' : 'dwell only';
   renderBeatPie();                      // hub hint depends on the activation mode
 }
 
@@ -266,7 +165,7 @@ seq.on('step', ({ step, tappers }) => {
   // Light up every tapper that hits on this beat, for most of the beat.
   const flashMs = Math.min(250, seq.stepMs * 0.6);
   for (const t of tappers) tapperPie.flashSegment(t, 'playing', flashMs);
-  audio.tick(step % 4 === 0);           // browser sounds, if switched on in the toolbar
+  audio.tick(step % 4 === 0);           // browser sounds, if switched on in the settings
   for (const t of tappers) audio.hit(t);
   renderBeatPie();
   serialOut.stepPlayed(step, tappers);
@@ -297,14 +196,16 @@ function renderDevBar() {
 showWebGazerControls();
 serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
 
-// Browser sounds (metronome + a tone per tapper), for testing without the squid
-audio.configure(CONFIG.audio);
-$('devSound').onchange = () => audio.enable($('devSound').checked);
-
 /** (Re)start mouse / Tobii input. A still pointer counts as a blink only in 'blink' mode. */
 function startMouse() {
   gazeInput.useMouse($('devbar'), { stillBlinks: targets.activation === 'blink' && CONFIG.stillBlink?.enabled });
 }
+
+setupSettingsScreen({
+  storeKey: STORE_KEY, page: 'pie', targets, seq, settings, cfg: CONFIG, sound: stored.sound,
+  restartMouse: () => { if (gazeInput.mode === 'mouse') startMouse(); },
+  onChange: renderButtons,
+});
 
 $('devMouse').onclick = () => {
   startMouse();

@@ -4,8 +4,11 @@
  *   metronome tick  on every beat, higher on the accented beats (1 and 5)
  *   hit tone        a short tone per tapper, a different pitch per tapper
  *
- * Browsers only allow sound after a user action, so call enable() from a click
- * handler (the "sound" checkbox in the toolbar). Settings: CONFIG.audio.
+ * Switched with the "Browser sounds" tile on the settings screen. Settings: CONFIG.audio.
+ *
+ * Browsers only start sound after a real user action on the page (a click or a
+ * key press; gaze and pointer movement don't count). If sound is switched on
+ * before that, it stays silent (blocked()) and starts at the first click or key.
  */
 let ctx = null;
 let enabled = false;
@@ -16,10 +19,26 @@ const TAPPER_HZ = [262, 294, 330, 392, 440, 523, 587, 659];
 
 export function configure(audioCfg) { cfg = { ...cfg, ...audioCfg }; }
 
+const unblockListeners = new Set();
+
 export function enable(on) {
   enabled = on;
-  if (on && !ctx) ctx = new AudioContext();
-  if (on && ctx.state === 'suspended') ctx.resume();
+  if (on && !ctx) {
+    ctx = new AudioContext();
+    ctx.onstatechange = () => { for (const fn of unblockListeners) fn(); };
+  }
+  if (on && ctx.state === 'suspended') ctx.resume().catch(() => {});
+}
+
+/** Sound is on, but the browser hasn't allowed it to start yet. */
+export function blocked() { return enabled && !!ctx && ctx.state !== 'running'; }
+
+/** Call fn when the audio state changes (e.g. it was unblocked by a click). */
+export function onUnblock(fn) { unblockListeners.add(fn); }
+
+// The first click or key press on the page lets a blocked context start.
+for (const type of ['pointerdown', 'keydown']) {
+  window.addEventListener(type, () => { if (enabled && ctx?.state === 'suspended') ctx.resume().catch(() => {}); }, true);
 }
 
 function blip(freq, ms, gain, type = 'sine') {

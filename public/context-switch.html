@@ -18,13 +18,10 @@
 <body>
   <!-- Developer toolbar: mouse-operated, for the experimenter. Not a gaze target. -->
   <header id="devbar">
-    <nav><a href="interface.html">Pie interface</a> · <a href="grid.html">Grid</a> · <b>Context switch</b></nav>
-    <span class="sep"></span>
     <button id="devMouse" class="webgazer-only" hidden>Use mouse / Tobii</button>
     <button id="devEye" class="webgazer-only" hidden>Use webcam</button>
     <button id="devCalibrate" class="webgazer-only" hidden>Calibrate</button>
     <label class="webgazer-only" hidden><input type="checkbox" id="devCamera" /> camera</label>
-    <label><input type="checkbox" id="devSound" /> Browser sounds</label>
     <button id="devSerial" title="">Connect squid</button>
     <span id="devStatus"></span>
   </header>
@@ -63,16 +60,18 @@
     </section>
   </main>
 
-  <!-- Settings screen: gaze settings, one button per setting. The loop keeps playing. -->
+  <!-- Settings screen: 2 x 4 gaze tiles. The pattern keeps playing until you switch interface. -->
   <div id="settingsScreen">
     <div class="settings-title">Settings</div>
     <section id="settingsButtons">
       <div class="gbtn" id="btnDwell">Dwell time<small id="dwellValue"></small></div>
       <div class="gbtn" id="btnCursor">Cursor size<small id="cursorValue"></small></div>
       <div class="gbtn" id="btnMode">Activation<small id="modeValue"></small></div>
-    </section>
-    <section class="side-controls">
       <div class="gbtn" id="btnBack">Back</div>
+      <div class="gbtn" id="btnSound">Browser sounds<small id="soundValue"></small></div>
+      <div class="gbtn" id="goPie">Pie interface</div>
+      <div class="gbtn" id="goGrid">Grid interface</div>
+      <div class="gbtn" id="goContextSwitch">Context-switch interface</div>
     </section>
   </div>
 

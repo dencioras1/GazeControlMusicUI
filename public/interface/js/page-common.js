@@ -4,10 +4,9 @@
  *
  *   rectTarget()          register a rectangular element as a gaze target
  *   loadStoredSettings()  tempo, dwell, cursor and activation mode saved in the browser
- *   setupSettingsScreen() settings screen (dwell, cursor, blink/dwell) + tempo
- *                         slider, as on the pie interface
- *   setupDevBar()         the experimenter's toolbar (input source, calibration,
- *                         browser sounds)
+ *   setupSettingsScreen() settings screen (dwell, cursor, blink/dwell, browser
+ *                         sounds, switch interface) + tempo slider
+ *   setupDevBar()         the experimenter's toolbar (input source, calibration)
  *
  * The original pie interface (app.js) has its own copies of these and is not
  * affected by this file.
@@ -46,8 +45,8 @@ const validMode = (m) => m === 'dwell' || m === 'blink';
  * Settings remembered in this browser (localStorage, per device) under
  * storeKey. Values out of range fall back to CONFIG. ?activation=dwell|blink
  * in the URL overrides the stored activation mode.
- * @param page 'grid' | 'contextSwitch' (key of CONFIG.activation)
- * @returns { settings: { dwellMs, cursorRadius }, activation, bpm }
+ * @param page 'pie' | 'grid' | 'contextSwitch' (key of CONFIG.activation)
+ * @returns { settings: { dwellMs, cursorRadius }, activation, bpm, sound }
  */
 export function loadStoredSettings(storeKey, page, cfg) {
   let stored = {};
@@ -60,13 +59,23 @@ export function loadStoredSettings(storeKey, page, cfg) {
     },
     activation: validMode(url) ? url : validMode(stored.activation) ? stored.activation : cfg.activation[page],
     bpm: inRange(stored.bpm, cfg.settings.bpm, cfg.sequencer.bpm),
+    sound: stored.sound === true,
   };
 }
 
+/** The three interfaces, for the tiles on the settings screen. */
+const INTERFACES = [
+  { page: 'pie', id: 'goPie', href: 'interface.html' },
+  { page: 'grid', id: 'goGrid', href: 'grid.html' },
+  { page: 'contextSwitch', id: 'goContextSwitch', href: 'context-switch.html' },
+];
+
 /**
- * Settings screen and tempo slider, as on the pie interface. Expects in the page:
+ * Settings screen and tempo slider, shared by all three interfaces. Expects in the page:
  *   main screen      #btnBpm (with #bpmValue), #btnSettings
- *   #settingsScreen  #btnDwell (#dwellValue), #btnCursor (#cursorValue), #btnMode (#modeValue), #btnBack
+ *   #settingsScreen  2 x 4 tiles: #btnDwell (#dwellValue), #btnCursor (#cursorValue),
+ *                    #btnMode (#modeValue), #btnBack, #btnSound (#soundValue),
+ *                    #goPie, #goGrid, #goContextSwitch (switch to that interface)
  *   #modal           #sliderBpm, #sliderDwell, #sliderCursor, #btnDone
  * Gaze target groups: 'main', 'settings', 'modal' + 'modal-<slider>'.
  * Every change is saved under storeKey.
@@ -74,13 +83,20 @@ export function loadStoredSettings(storeKey, page, cfg) {
  *                      blinks only exist in 'blink' mode), see setupDevBar
  * @param onChange      called after every change (to update the page)
  * @param onScreen      called with 'main' | 'settings' | 'modal' when the screen changes
+ * @param page          this interface ('pie' | 'grid' | 'contextSwitch'): its tile is marked as current
+ * @param sound         browser sounds on at start (from loadStoredSettings)
  */
-export function setupSettingsScreen({ storeKey, targets, seq, settings, cfg, restartMouse, onChange = () => {}, onScreen = () => {} }) {
+export function setupSettingsScreen({
+  storeKey, page, targets, seq, settings, cfg, restartMouse, sound = false,
+  onChange = () => {}, onScreen = () => {},
+}) {
+  audio.configure(cfg.audio);
+  audio.enable(sound);
   const save = () => {
     try {
       localStorage.setItem(storeKey, JSON.stringify({
         dwellMs: settings.dwellMs, cursorRadius: settings.cursorRadius,
-        activation: targets.activation, bpm: seq.bpm,
+        activation: targets.activation, bpm: seq.bpm, sound,
       }));
     } catch { /* storage blocked: settings just aren't remembered */ }
   };
@@ -91,7 +107,10 @@ export function setupSettingsScreen({ storeKey, targets, seq, settings, cfg, res
     $('dwellValue').textContent = `${settings.dwellMs} ms`;
     $('cursorValue').textContent = `${settings.cursorRadius} px`;
     $('modeValue').textContent = targets.activation === 'blink' ? 'blink (dwell, then blink)' : 'dwell only';
+    $('soundValue').textContent = !sound ? 'off' : audio.blocked() ? 'on (click once to start)' : 'on';
+    $('btnSound').classList.toggle('on', sound);
   };
+  audio.onUnblock(render);
 
   let screen = 'main';      // screen the slider dialog returns to
   const showScreen = (which) => {
@@ -141,6 +160,23 @@ export function setupSettingsScreen({ storeKey, targets, seq, settings, cfg, res
     return `activation: ${mode}`;
   }, 'settings');
   button('btnBack', () => { showScreen('main'); return 'close settings'; }, 'settings');
+  button('btnSound', () => {
+    sound = !sound;
+    audio.enable(sound);
+    changed();
+    return `browser sounds ${sound ? 'on' : 'off'}`;
+  }, 'settings');
+  // Interface tiles: open another interface (its own settings and an empty
+  // pattern); the current one is marked and does nothing.
+  for (const it of INTERFACES) {
+    const current = it.page === page;
+    $(it.id).classList.toggle('current', current);
+    button(it.id, () => {
+      if (current) return 'already on this interface';
+      location.href = it.href + (SHOW_WEBGAZER ? '?webgazer' : '');
+      return `switch to ${it.href}`;
+    }, 'settings');
+  }
   button('btnDone', () => {
     $('modal').classList.remove('show');
     showScreen(screen);
@@ -160,9 +196,9 @@ export function showWebGazerControls() {
 
 /**
  * Developer toolbar, operated with the mouse by the experimenter.
- * Expects #devbar, #devMouse, #devEye, #devCalibrate, #devCamera, #devStatus
- * and #devSound ("Browser sounds") in the page. Tempo is set with the gaze
- * slider (setupSettingsScreen).
+ * Expects #devbar, #devMouse, #devEye, #devCalibrate, #devCamera and #devStatus
+ * in the page. Tempo, browser sounds and switching interface are on the gaze
+ * settings screen (setupSettingsScreen).
  * @param inputHint  show which input / activation is in use in #devStatus
  * @returns { setStatus, startMouse, restartMouse }
  */
@@ -220,9 +256,6 @@ export function setupDevBar({ gazeInput, targets, seq, cfg, inputHint = true }) 
   $('devCamera').onchange = () => {
     if (gazeInput.mode === 'webgazer') window.webgazer.showVideoPreview($('devCamera').checked);
   };
-
-  audio.configure(cfg.audio);
-  $('devSound').onchange = () => audio.enable($('devSound').checked);
 
   window.addEventListener('beforeunload', () => gazeInput.stop());
   return { setStatus, startMouse: () => $('devMouse').onclick(), restartMouse };
