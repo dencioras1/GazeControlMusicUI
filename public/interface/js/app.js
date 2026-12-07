@@ -228,6 +228,7 @@ function renderDevBar() {
 
 const stillBlinks = activation === 'blink' && CONFIG.stillBlink?.enabled;
 showWebGazerControls();
+serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
 
 $('devMouse').onclick = () => {
   gazeInput.useMouse($('devbar'), { stillBlinks });

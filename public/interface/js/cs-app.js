@@ -280,13 +280,15 @@ seq.on('step', ({ step, tappers }) => {
   audio.tick(accent);
   flash($('pulse'), accent ? 'beat-accent' : 'beat', Math.round(seq.stepMs * 0.9));
   const flashMs = Math.min(250, seq.stepMs * 0.6);
+  const played = [];
   for (const t of tappers) {
     if (skipOnce.delete(`${t}-${step}`)) continue;   // was just played live
+    played.push(t);
     audio.hit(t);
     for (const k of [keys[0][t], keys[1][t]]) flash(k, 'playing', flashMs);
     flash(scoreCells[t][step], 'playing', flashMs);
   }
-  serialOut.stepPlayed(step, tappers);
+  serialOut.stepPlayed(step, played);   // not the skipped ones: the solenoid already fired live
 });
 
 // ---------------------------------------------------------------------------
@@ -313,6 +315,7 @@ gazeInput.on('blink', (blink) => targets.handleBlink(blink));
 gazeInput.on('eyes', (closed) => $('gazeCursor').classList.toggle('eyes-closed', closed));
 
 const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG });
+serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
 
 $('devQuantize').checked = quantize;
 $('devQuantize').onchange = () => { quantize = $('devQuantize').checked; };

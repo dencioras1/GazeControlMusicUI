@@ -191,6 +191,7 @@ gazeInput.on('blink', (blink) => targets.handleBlink(blink));
 gazeInput.on('eyes', (closed) => $('gazeCursor').classList.toggle('eyes-closed', closed));
 
 const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG });
+serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
 
 renderCells();
 renderPlayhead();

@@ -1,111 +1,173 @@
 /**
  * serial-output.js — the ONLY place where the interface talks to the RhythmSquid.
  *
- * STATUS: not active. The driver board does not react yet (hardware problem),
- * so SEND_TO_DEVICE is false. Every function below already builds the bytes it
- * would send and, with LOG_TO_CONSOLE on, prints them in the browser console
- * (F12 → Console), so you can check them. Search for "TODO(serial)" to find
- * every spot that still needs a decision.
- *
- * How the connection works, in simple terms:
+ * How it works:
+ *   - The page keeps time itself (sequencer.js). On every beat it sends one
+ *     "hit" message per tapper that plays; the Arduino passes it straight on
+ *     to the solenoid driver board. Nothing comes back: one-way only.
  *   - The laptop and the Arduino are connected with a USB cable (the Arduino's
- *     USB-B port). To the computer this looks like a "serial port": a line
- *     that carries bytes (numbers 0-255) one after another.
- *   - The Web Serial API lets a web page open that port directly (Chrome or
- *     Edge only; the browser asks you to pick the port). A port can only be
- *     open in one program at a time: disconnect the "Serial sender" page first.
- *   - The Arduino understands 3-byte messages, defined in
- *     rhythmsquid/software/RhythmSquid/include/SerialControlInterface.h:
- *       90 nn 7F   pad on    nn = step * 8 + tapper  (both counted from 0)
- *       90 nn 00   pad off
- *       90 nn 7F   nn = 64-71: one test hit on tapper nn - 64
- *       B0 30-37 v strike force of tapper 0-7, v = 0-127
- *       B0 38 v    tempo, v = 0-127, 0 = stopped
- *     (bytes written in hexadecimal: 90 = 144, 7F = 127, 38 = 56)
+ *     USB-B port). The Web Serial API lets the page open that port directly:
+ *     works in Chrome and Edge, and also worked in Firefox (tested on the
+ *     squid, 2026-12-07); only on https:// or localhost
+ *     (GitHub Pages is fine). A port can only be open in one program at a time:
+ *     disconnect the "Serial sender" page / server.js first.
+ *   - The browser only shows the port picker after a click, so each page has a
+ *     "Connect squid" button in the toolbar. After the first time, the page
+ *     reconnects by itself (CONFIG.serial.autoConnect).
+ *   - Opening the port restarts the Arduino. Hits are dropped for
+ *     CONFIG.serial.readyDelayMs after connecting.
  *
- * Open design question — who keeps time?
- *   A) The Arduino runs its own sequencer (current firmware). The page only
- *      sends pad on/off and tempo. Simple, but the Arduino has no pause and no
- *      "go back to beat 1" command, and its clock is not synced to the page.
- *   B) The page keeps time (sequencer.js) and sends a test hit per tapper on
- *      every beat. Page and device always agree, but the firmware's test hit
- *      has a fixed strike force, and USB timing adds some jitter.
- *   The functions below follow A where the firmware supports it; stepPlayed()
- *   is the hook for B.
+ * Message (bytes in hexadecimal), handled by the firmware's UsbHitInput.h
+ * (rhythmsquid, branch web_ui_page_clock):
+ *     90 40+t v    hit tapper t (0-7) with strike value v
+ *                  v = how long the solenoid is on, in 10 ms steps (5-120)
+ *
+ * Pattern edits, transport and tempo stay in the page; the Arduino doesn't
+ * need them, so those hooks send nothing.
  */
+import { CONFIG } from './config.js';
 
-const SEND_TO_DEVICE = true;
-const LOG_TO_CONSOLE = true;     // print every message that would be sent
-const BAUD_RATE = 57600;        // must match RS485_BAUD / CONTROL_BAUD in the firmware's Config.h
+const LOG_TO_CONSOLE = true;     // print every message sent (F12 → Console, "Verbose" level)
+const cfg = CONFIG.serial;
 
-let port = 22;
+let port = null;
 let writer = null;
+let readyAt = Infinity;          // performance.now() from which hits are sent
+let state = 'disconnected';      // 'unsupported' | 'disconnected' | 'connecting' | 'connected' | 'error'
+let stateText = '';
+const listeners = new Set();
+
+const supported = 'serial' in navigator;
+if (!supported) setState('unsupported', 'this browser has no Web Serial (try Chrome, Edge or a recent Firefox)');
 
 const hex = (bytes) => bytes.map((b) => b.toString(16).toUpperCase().padStart(2, '0')).join(' ');
 
-/** Ask the user to pick the Arduino's port and open it. Call from a click handler. */
-export async function connect() {
-  if (!('serial' in navigator)) throw new Error('Web Serial is not supported in this browser (use Chrome or Edge)');
-  port = await navigator.serial.requestPort();
-  await port.open({ baudRate: BAUD_RATE });
-  writer = port.writable.getWriter();
+function setState(s, text = '') {
+  state = s;
+  stateText = text;
+  for (const fn of listeners) fn(state, stateText);
 }
 
-export async function disconnect() {
-  writer?.releaseLock();
-  await port?.close();
-  port = null;
-  writer = null;
-}
-
-/** Send raw bytes (or only log them while SEND_TO_DEVICE is false). */
-async function send(bytes, description) {
-  if (LOG_TO_CONSOLE) console.debug(`[serial] ${hex(bytes)}   ${description}${SEND_TO_DEVICE ? '' : '  (not sent)'}`);
-  if (!SEND_TO_DEVICE || !writer) return;
-  await writer.write(new Uint8Array(bytes));
-}
-
-// ---------------------------------------------------------------------------
-// Hooks called by app.js. Each one is a place where output must be generated.
-// ---------------------------------------------------------------------------
-
-/** A note was added or removed in the beat pie. */
-export function noteChanged(tapper, step, on) {
-  // TODO(serial): approach A. The firmware's tapper order may be reversed on the
-  // physical outputs (DrumSequencer.cpp sends channel 7 - ch); check which
-  // solenoid moves once the hardware works.
-  const note = step * 8 + tapper;
-  send([0x90, note, on ? 0x7F : 0x00], `tapper ${tapper + 1}, beat ${step + 1}: ${on ? 'on' : 'off'}`);
-}
-
-/** All notes of one tapper were cleared (double blink on the beat pie hub). */
-export function sequenceCleared(tapper, steps) {
-  for (let step = 0; step < steps; step++) {
-    send([0x90, step * 8 + tapper, 0x00], `tapper ${tapper + 1}, beat ${step + 1}: off (clear)`);
+/** Open a port (from the picker or a remembered one). */
+let opening = false;
+async function open(p) {
+  if (port || opening) return;
+  opening = true;
+  setState('connecting');
+  try {
+    await p.open({ baudRate: cfg.baudRate });
+  } catch (e) {
+    setState('error', `could not open the port (in use by the Serial sender page?): ${e.message}`);
+    return;
+  } finally {
+    opening = false;
   }
+  port = p;
+  writer = port.writable.getWriter();
+  readyAt = performance.now() + cfg.readyDelayMs;
+  setState('connecting', 'Arduino restarting');
+  setTimeout(() => { if (port === p) setState('connected'); }, cfg.readyDelayMs);
 }
 
-/** Play / pause / stop. */
-export function transportChanged(state, bpm) {
-  // TODO(serial): the firmware's tempo value (0-127) is not in beats per minute;
-  // the conversion is unknown. 51 is the firmware's startup default.
-  // TODO(serial): pause and stop look the same to the firmware (tempo 0); it
-  // cannot jump back to beat 1 on stop.
-  const DEVICE_TEMPO = 51;
-  const value = state === 'playing' ? DEVICE_TEMPO : 0;
-  send([0xB0, 0x38, value], `tempo ${value} (${state}, page tempo ${bpm} BPM)`);
+/** Close the port, if open. Also used after the cable was pulled. */
+async function close() {
+  const p = port;
+  port = null;
+  readyAt = Infinity;
+  try { writer?.releaseLock(); } catch { /* already released */ }
+  writer = null;
+  try { await p?.close(); } catch { /* already gone */ }
+  setState('disconnected');
+}
+
+/** Ask the user to pick the Arduino's port and open it. Must run from a click. */
+export async function connect() {
+  if (!supported) return;
+  let p;
+  try {
+    p = await navigator.serial.requestPort();
+  } catch {
+    return;                      // picker cancelled
+  }
+  await open(p);
+}
+
+export const disconnect = close;
+
+/**
+ * Turns a toolbar button into the connect/disconnect switch and keeps its
+ * label up to date. Also starts the automatic reconnect.
+ */
+export function setupConnectButton(button) {
+  const render = () => {
+    const labels = {
+      unsupported: 'Squid: no Web Serial',
+      disconnected: 'Connect squid',
+      connecting: 'Squid: connecting…',
+      connected: 'Squid connected ✓',
+      error: 'Squid: error, retry',
+    };
+    button.textContent = labels[state];
+    button.title = stateText || (state === 'connected' ? 'click to disconnect' : '');
+    button.disabled = state === 'unsupported' || state === 'connecting';
+    button.classList.toggle('serial-on', state === 'connected');
+  };
+  listeners.add(render);
+  render();
+  button.onclick = () => (port ? close() : connect());
+  if (supported && cfg.autoConnect) autoConnect();
+}
+
+let autoStarted = false;
+function autoConnect() {
+  if (autoStarted) return;
+  autoStarted = true;
+  // A port this browser was allowed to use before: open it without the picker.
+  navigator.serial.getPorts().then((ports) => { if (ports.length === 1) open(ports[0]); });
+  // Plugged in later.
+  navigator.serial.addEventListener('connect', (e) => open(e.target));
+  // Cable pulled.
+  navigator.serial.addEventListener('disconnect', (e) => { if (e.target === port) close(); });
+}
+
+/** Send raw bytes, if connected and the Arduino has finished restarting. */
+function send(bytes, description) {
+  const live = writer && performance.now() >= readyAt;
+  if (LOG_TO_CONSOLE) console.debug(`[serial] ${hex(bytes)}   ${description}${live ? '' : '  (not sent: not connected)'}`);
+  if (!live) return;
+  writer.write(new Uint8Array(bytes)).catch((e) => {
+    console.warn('[serial] write failed', e);
+    close();
+  });
+}
+
+function hit(tapper, description) {
+  if (tapper < 0 || tapper > 7) return;
+  // Same range as the firmware (5-120). Never 127: the driver board reads
+  // that as "stay on until the next command".
+  const v = Math.max(5, Math.min(120, Math.round(cfg.hitValues[tapper] ?? 5)));
+  send([0x90, 0x40 + tapper, v], `${description}: tapper ${tapper + 1}, value ${v} (${v * 10} ms)`);
+}
+
+// ---------------------------------------------------------------------------
+// Hooks called by the pages (app.js, grid-app.js, cs-app.js).
+// ---------------------------------------------------------------------------
+
+/** A beat was played by the page's clock: hit every tapper in `tappers`. */
+export function stepPlayed(step, tappers) {
+  for (const t of tappers) hit(t, `beat ${step + 1}`);
 }
 
 /** A tapper was played live (context-switch page), at the moment of the gaze switch. */
 export function liveHit(tapper) {
-  // TODO(serial): uses the firmware's test hit (fixed strike force); see the
-  // timing note on approach B above.
-  send([0x90, 64 + tapper, 0x7F], `live hit tapper ${tapper + 1}`);
+  hit(tapper, 'live hit');
 }
 
-/** A beat was played by the page's own clock (sequencer.js). */
-export function stepPlayed(step, tappers) {
-  // TODO(serial): approach B would send a test hit for every tapper here:
-  //   for (const t of tappers) send([0x90, 64 + t, 0x7F], `test hit tapper ${t + 1}`);
-  // Unused with approach A, because the Arduino plays the pattern itself.
-}
+/** A note was added or removed. Nothing to send: the page plays the pattern. */
+export function noteChanged(_tapper, _step, _on) {}
+
+/** All notes of a tapper were cleared. Nothing to send. */
+export function sequenceCleared(_tapper, _steps) {}
+
+/** Play / pause / stop. Nothing to send: hits simply stop when the page stops. */
+export function transportChanged(_state, _bpm) {}

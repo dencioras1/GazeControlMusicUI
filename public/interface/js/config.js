@@ -104,6 +104,20 @@ export const CONFIG = {
     volume: 0.5,           // 0-1
   },
 
+  /**
+   * Connection to the RhythmSquid over USB (serial-output.js).
+   * The page keeps time and sends one hit message per tapper per beat;
+   * the Arduino passes it on to the solenoid driver board.
+   */
+  serial: {
+    baudRate: 115200,      // must match USB_HIT_BAUD in the firmware's Config.h
+    // Strike value per tapper (index 0 = tapper 1): how long the solenoid is
+    // switched on, in steps of 10 ms (5 = 50 ms). The firmware accepts 5-120.
+    hitValues: [5, 5, 5, 5, 5, 5, 5, 5],
+    readyDelayMs: 2000,    // opening the port restarts the Arduino; hits are dropped until this long after connecting
+    autoConnect: true,     // on page load, reconnect to a port this browser was already allowed to use
+  },
+
   /** Pursuit slider (pursuit-slider.js) */
   pursuit: {
     degPerSecond: 30,      // how fast the +/- circles travel around the dial (30 = one full turn in 12 s)
