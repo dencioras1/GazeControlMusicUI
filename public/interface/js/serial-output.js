@@ -34,9 +34,9 @@
  *   is the hook for B.
  */
 
-const SEND_TO_DEVICE = false;   // TODO(serial): set to true once the hardware works
+const SEND_TO_DEVICE = true;   // TODO(serial): set to true once the hardware works
 const LOG_TO_CONSOLE = true;     // print every message that would be sent
-const BAUD_RATE = 115200;        // must match RS485_BAUD / CONTROL_BAUD in the firmware's Config.h
+const BAUD_RATE = 57600;        // must match RS485_BAUD / CONTROL_BAUD in the firmware's Config.h
 
 let port = null;
 let writer = null;
