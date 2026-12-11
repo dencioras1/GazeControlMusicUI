@@ -34,6 +34,12 @@
 .cell.note.playhead { background: #c9eec2; }
 .cell.playing { background: var(--play) !important; }
 
+/* Out of order tapper (CONFIG.sequencer.outOfOrder): hatched row, struck-through number.
+   Cells still toggle; notes stay green under the hatch. */
+.row-head.broken { color: var(--broken); text-decoration: line-through; }
+.row-head.broken.has-notes { color: var(--broken); }
+.cell.broken { background-image: var(--broken-hatch); border-style: dashed; }
+
 /* Gaze feedback (classes set by gaze-targets.js) */
 .cell.gaze-focus { border-color: var(--accent); }
 .cell.gaze-armed:not(.note) { background: var(--surface-2); }

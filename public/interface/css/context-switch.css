@@ -37,6 +37,9 @@
 }
 .key.playing { background: hsl(var(--hue) 45% 35%); }
 .key.hit { background: var(--play); color: var(--bg); border-color: var(--play); }
+/* Out of order tapper (CONFIG.sequencer.outOfOrder): hatched, struck through; still plays */
+.key.broken { background-image: var(--broken-hatch); border-style: dashed; color: var(--broken); text-decoration: line-through; }
+.key.broken.hit { color: var(--bg); }
 
 /* ----- Bridge: information only, crossing it plays a note ----- */
 #bridge {
@@ -104,6 +107,7 @@
 .sc.playhead { border-color: var(--play); }
 .sc.note { background: var(--note); }
 .sc.playing { background: var(--play); }
+.sc.broken { background-image: var(--broken-hatch); border-style: dashed; }
 
 /* ----- Buttons ----- */
 .gbtn.rec-on { border-color: #ff7b7b; color: #ff7b7b; }

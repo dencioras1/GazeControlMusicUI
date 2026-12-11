@@ -11,6 +11,10 @@ export const CONFIG = {
     tappers: 8,          // number of solenoids / tappers on the RhythmSquid
     steps: 8,            // beats in the loop (8 beats = 2 bars of 4/4)
     bpm: 100,            // playback speed in beats per minute (the grid and context-switch pages can change it in the toolbar)
+    // Tapper numbers (1-8) with a hardware fault. Shown as out of order (hatched,
+    // number struck through) on every page; they can still be programmed and played.
+    // Empty the list once they are repaired.
+    outOfOrder: [1, 4, 6],
   },
 
   /** Gaze targets and the area cursor (gaze-targets.js) */
@@ -128,6 +132,14 @@ export const CONFIG = {
     followFactor: 0.5,     // extra tolerance: this fraction of the cursor radius counts as "on" the circle
   },
 };
+
+/** True if tapper index t (0-7) is listed in CONFIG.sequencer.outOfOrder. */
+export function isOutOfOrder(t) {
+  return (CONFIG.sequencer.outOfOrder ?? []).includes(t + 1);
+}
+
+/** Tooltip text for an out-of-order tapper. */
+export const outOfOrderTitle = (t) => `Tapper ${t + 1} is out of order (hardware fault): notes can still be set, but it will not tap`;
 
 /**
  * Activation mode of a page ('pie', 'grid' or 'contextSwitch'):

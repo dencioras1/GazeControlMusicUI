@@ -26,7 +26,7 @@
  * (stored per device, like tempo, dwell time and cursor size); the keyboards
  * use no dwell at all.
  */
-import { CONFIG } from './config.js';
+import { CONFIG, isOutOfOrder, outOfOrderTitle } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
@@ -64,6 +64,7 @@ const keys = [$('kbdLeft'), $('kbdRight')].map((kbd) => {
     key.className = 'key';
     key.style.setProperty('--hue', String(Math.round((t * 360) / seq.tappers)));
     key.textContent = t + 1;
+    if (isOutOfOrder(t)) { key.classList.add('broken'); key.title = outOfOrderTitle(t); }   // still plays
     kbd.appendChild(key);
     list.push(key);
   }
@@ -88,6 +89,7 @@ for (let t = 0; t < seq.tappers; t++) {
   for (let s = 0; s < seq.steps; s++) {
     const c = document.createElement('div');
     c.className = 'sc';
+    if (isOutOfOrder(t)) c.classList.add('broken');
     score.appendChild(c);
     scoreCells[t].push(c);
   }

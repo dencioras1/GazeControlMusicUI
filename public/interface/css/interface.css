@@ -14,6 +14,8 @@
   --accent: #9cc4ff;      /* gaze focus, selection */
   --note: #a8dca0;        /* a programmed note */
   --play: #ffd88a;        /* something playing right now */
+  --broken: #ff8a8a;      /* a tapper that is out of order (hardware fault) */
+  --broken-hatch: repeating-linear-gradient(135deg, rgba(255, 138, 138, .28) 0 5px, transparent 5px 12px);
 
   --gap: 16px;
   --devbar-h: 36px;
@@ -87,6 +89,15 @@ body {
 .seg.playing path { fill: var(--play); }
 .seg.playing .seg-label { fill: var(--bg); }
 .seg.playhead path { stroke: var(--play); stroke-width: 3; }
+
+/* Out of order tapper (CONFIG.sequencer.outOfOrder): hatched, number struck through.
+   Still selectable and playable; the colour of has-notes / note / playing stays. */
+.seg-hatch { display: none; }
+.seg.broken .seg-hatch { display: inline; }
+.hatch-stripe { fill: var(--broken); opacity: .3; }
+.seg.broken .seg-label { text-decoration: line-through; }
+.seg.broken:not(.has-notes):not(.playing) .seg-label { fill: var(--broken); }
+.hub.broken .hub-main { fill: var(--broken); text-decoration: line-through; }
 
 .hub circle { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
 .hub text { fill: var(--text); text-anchor: middle; dominant-baseline: central; }

@@ -25,7 +25,7 @@
  *   Sequencer --events--> render functions below (update what you see)
  *                     \--> serial-output (send to the device)
  */
-import { CONFIG } from './config.js';
+import { CONFIG, isOutOfOrder } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
@@ -120,6 +120,7 @@ function renderTapperPie() {
   for (let t = 0; t < seq.tappers; t++) {
     tapperPie.setSegmentClass(t, 'selected', t === seq.selected);
     tapperPie.setSegmentClass(t, 'has-notes', seq.hasNotes(t));
+    tapperPie.setSegmentClass(t, 'broken', isOutOfOrder(t));   // shown only; still selectable
   }
   tapperPie.setHubText('Tappers');
 }
@@ -133,6 +134,7 @@ function renderBeatPie() {
   const hubHint = targets.activation === 'blink' ? 'blink: clear'
     : performance.now() < hubClearArmedUntil ? 'again: confirm' : 'dwell: clear';
   beatPie.setHubText(`Tapper ${seq.selected + 1}`, hubHint);
+  beatPie.hub.classList.toggle('broken', isOutOfOrder(seq.selected));
 }
 
 function renderButtons() {

@@ -16,7 +16,7 @@
  * Same building blocks as the pie interface (app.js): GazeInput, GazeTargets,
  * Sequencer, PursuitSlider, serial-output.
  */
-import { CONFIG } from './config.js';
+import { CONFIG, isOutOfOrder, outOfOrderTitle } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
@@ -62,6 +62,8 @@ for (let t = 0; t < seq.tappers; t++) {
   const head = document.createElement('div');
   head.className = 'row-head';
   head.textContent = t + 1;
+  const broken = isOutOfOrder(t);   // hardware fault: shown, but still fully usable
+  if (broken) { head.classList.add('broken'); head.title = outOfOrderTitle(t); }
   grid.appendChild(head);
   rowHeads.push(head);
   cells.push([]);
@@ -69,6 +71,7 @@ for (let t = 0; t < seq.tappers; t++) {
     const cell = document.createElement('div');
     cell.className = 'cell';
     if (s % 4 === 0) cell.classList.add('bar-start');   // beats 1 and 5: start of a 4/4 bar
+    if (broken) { cell.classList.add('broken'); cell.title = outOfOrderTitle(t); }
     grid.appendChild(cell);
     cells[t].push(cell);
     rectTarget(targets, {
