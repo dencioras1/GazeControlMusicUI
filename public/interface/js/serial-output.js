@@ -19,13 +19,13 @@
  *
  * Message (bytes in hexadecimal), handled by the firmware's UsbHitInput.h
  * (rhythmsquid, branch web_ui_page_clock):
- *     90 40+t v    hit tapper t (0-7) with strike value v
+ *     90 40+t v    hit solenoid t (0-7) with strike value v
  *                  v = how long the solenoid is on, in 10 ms steps (5-120)
  *
  * Pattern edits, transport and tempo stay in the page; the Arduino doesn't
  * need them, so those hooks send nothing.
  */
-import { CONFIG } from './config.js';
+import { CONFIG, solenoidOf } from './config.js';
 
 const LOG_TO_CONSOLE = true;     // print every message sent (F12 → Console, "Verbose" level)
 const cfg = CONFIG.serial;
@@ -141,12 +141,14 @@ function send(bytes, description) {
   });
 }
 
+/** @param tapper front-end tapper index; solenoidOf() gives the solenoid it drives */
 function hit(tapper, description) {
-  if (tapper < 0 || tapper > 7) return;
+  const solenoid = solenoidOf(tapper);
+  if (!(solenoid >= 0 && solenoid <= 7)) return;
   // Same range as the firmware (5-120). Never 127: the driver board reads
   // that as "stay on until the next command".
-  const v = Math.max(5, Math.min(120, Math.round(cfg.hitValues[tapper] ?? 5)));
-  send([0x90, 0x40 + tapper, v], `${description}: tapper ${tapper + 1}, value ${v} (${v * 10} ms)`);
+  const v = Math.max(5, Math.min(120, Math.round(cfg.hitValues[solenoid] ?? 5)));
+  send([0x90, 0x40 + solenoid, v], `${description}: tapper ${tapper + 1} (solenoid ${solenoid + 1}), value ${v} (${v * 10} ms)`);
 }
 
 // ---------------------------------------------------------------------------

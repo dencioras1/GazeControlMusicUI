@@ -136,9 +136,9 @@ export class GazeInput {
    */
   useMouse(ignoreArea, { stillBlinks = false } = {}) {
     this.stop();
-    const blink = () => {
+    const blink = (at = {}) => {
       const now = performance.now();
-      this.emit('blink', { start: now, end: now, duration: 0, simulated: true });
+      this.emit('blink', { start: now, end: now, duration: 0, simulated: true, ...at });
     };
     // An eye tracker sends gaze samples continuously, even when you look at one
     // spot. The mouse only sends events when it moves, so the latest position
@@ -179,7 +179,7 @@ export class GazeInput {
     const onDown = (e) => {
       if (e.button !== 0 || ignoreArea.contains(e.target)) return;
       e.preventDefault();
-      blink();
+      blink({ x: e.clientX, y: e.clientY });
     };
     const onKey = (e) => { if ((e.key === 'b' || e.key === 'B') && !e.repeat) blink(); };
 

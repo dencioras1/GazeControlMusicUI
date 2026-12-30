@@ -12,8 +12,7 @@
  * asking the browser which element is under a point.
  *
  * Visual states are CSS classes on each segment's <g> element:
- *   selected, note, playing, playhead, has-notes, broken  (see interface.css)
- * 'broken' shows a hatch overlay (pattern defined per SVG) on the segment.
+ *   selected, note, playing, playhead, has-notes  (see interface.css)
  */
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -72,26 +71,11 @@ export class PieMenu {
     this.svg = svgEl('svg', { viewBox: '-100 -100 200 200', class: 'pie-svg' });
     container.appendChild(this.svg);
 
-    // Diagonal hatch, drawn over segments with the 'broken' class (out of order)
-    const hatchId = `${id}-hatch`;
-    const defs = svgEl('defs');
-    const pattern = svgEl('pattern', {
-      id: hatchId, width: 7, height: 7, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)',
-    });
-    pattern.appendChild(svgEl('rect', { width: 3, height: 7, class: 'hatch-stripe' }));
-    defs.appendChild(pattern);
-    this.svg.appendChild(defs);
-
     // Segments
     const span = 360 / this.count;
     this.segments = labels.map((text, i) => {
       const g = svgEl('g', { class: 'seg' });
-      const d = segmentPath(i * span, (i + 1) * span);
-      g.appendChild(svgEl('path', { d }));
-      // Inline style so the state rules for '.seg path' (fill, stroke) don't apply to it
-      g.appendChild(svgEl('path', {
-        d, class: 'seg-hatch', style: `fill: url(#${hatchId}); stroke: none; pointer-events: none`,
-      }));
+      g.appendChild(svgEl('path', { d: segmentPath(i * span, (i + 1) * span) }));
       const [lx, ly] = polar(LABEL_R, (i + 0.5) * span);
       const label = svgEl('text', { x: lx, y: ly, class: 'seg-label' });
       label.textContent = text;

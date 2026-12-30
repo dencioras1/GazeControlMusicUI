@@ -20,6 +20,7 @@
     <button id="devCalibrate" class="webgazer-only" hidden>Calibrate</button>
     <label class="webgazer-only" hidden><input type="checkbox" id="devCamera" /> camera preview</label>
     <button id="devSerial" title="">Connect squid</button>
+    <button id="devSound">Browser sounds: off</button>
     <span id="devStatus"></span>
   </header>
 
@@ -39,29 +40,11 @@
       <div class="gbtn" id="btnPause">❚❚ Pause</div>
       <div class="gbtn" id="btnStop">■ Stop</div>
       <div class="gbtn" id="btnBpm">Tempo<small id="bpmValue"></small></div>
-      <div class="gbtn" id="btnSettings">Settings</div>
     </section>
   </main>
 
-  <!-- Settings screen: 2 x 4 gaze tiles. The pattern keeps playing until you switch interface. -->
-  <div id="settingsScreen">
-    <div class="settings-title">Settings</div>
-    <section id="settingsButtons">
-      <div class="gbtn" id="btnDwell">Dwell time<small id="dwellValue"></small></div>
-      <div class="gbtn" id="btnCursor">Cursor size<small id="cursorValue"></small></div>
-      <div class="gbtn" id="btnMode">Activation<small id="modeValue"></small></div>
-      <div class="gbtn" id="btnBack">Back</div>
-      <div class="gbtn" id="btnSound">Browser sounds<small id="soundValue"></small></div>
-      <div class="gbtn" id="goPie">Pie interface</div>
-      <div class="gbtn" id="goGrid">Grid interface</div>
-      <div class="gbtn" id="goContextSwitch">Context-switch interface</div>
-    </section>
-  </div>
-
-  <!-- Slider dialog: shows one pursuit slider at a time -->
+  <!-- Tempo dialog -->
   <div id="modal">
-    <div class="slider-host" id="sliderDwell"></div>
-    <div class="slider-host" id="sliderCursor"></div>
     <div class="slider-host" id="sliderBpm"></div>
     <div class="gbtn" id="btnDone">Done</div>
   </div>

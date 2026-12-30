@@ -6,7 +6,7 @@
   <title>Gaze Context-Switch Sequencer</title>
   <!--
     Layout test 2: context switching (after Eyejam, Morimoto et al. 2015) applied to
-    sequencer performance. Two identical keyboards of 8 tappers, separated by a bridge.
+    sequencer performance. Two identical keyboards with one key per tapper, separated by a bridge.
     Moving the gaze across the bridge (to either keyboard) plays a tapper and records it
     into the loop, quantized to the nearest beat. The bridge shows the tempo and timing feedback.
     Code: interface/js/cs-app.js (start reading there), interface/js/context-switch.js
@@ -23,6 +23,7 @@
     <button id="devCalibrate" class="webgazer-only" hidden>Calibrate</button>
     <label class="webgazer-only" hidden><input type="checkbox" id="devCamera" /> camera</label>
     <button id="devSerial" title="">Connect squid</button>
+    <button id="devSound">Browser sounds: off</button>
     <span id="devStatus"></span>
   </header>
 
@@ -56,30 +57,12 @@
       <div class="gbtn" id="btnUndo">↶ Undo</div>
       <div class="gbtn" id="btnClear">Clear all<small id="clearHint">look again to confirm</small></div>
       <div class="gbtn" id="btnBpm">Tempo<small id="bpmValue"></small></div>
-      <div class="gbtn" id="btnSettings">Settings</div>
     </section>
   </main>
 
-  <!-- Settings screen: 2 x 4 gaze tiles. The pattern keeps playing until you switch interface. -->
-  <div id="settingsScreen">
-    <div class="settings-title">Settings</div>
-    <section id="settingsButtons">
-      <div class="gbtn" id="btnDwell">Dwell time<small id="dwellValue"></small></div>
-      <div class="gbtn" id="btnCursor">Cursor size<small id="cursorValue"></small></div>
-      <div class="gbtn" id="btnMode">Activation<small id="modeValue"></small></div>
-      <div class="gbtn" id="btnBack">Back</div>
-      <div class="gbtn" id="btnSound">Browser sounds<small id="soundValue"></small></div>
-      <div class="gbtn" id="goPie">Pie interface</div>
-      <div class="gbtn" id="goGrid">Grid interface</div>
-      <div class="gbtn" id="goContextSwitch">Context-switch interface</div>
-    </section>
-  </div>
-
-  <!-- Slider dialog: shows one pursuit slider at a time -->
+  <!-- Tempo dialog -->
   <div id="modal">
     <div class="slider-host" id="sliderBpm"></div>
-    <div class="slider-host" id="sliderDwell"></div>
-    <div class="slider-host" id="sliderCursor"></div>
     <div class="gbtn" id="btnDone">Done</div>
   </div>
 

@@ -2,9 +2,9 @@
  * cs-app.js — layout test 2: context switching for sequencer performance.
  *
  * Screen:  [ left keyboard ] [ bridge ] [ right keyboard ]
- *          [ dwell buttons: play, pause, stop, rec, undo, clear, settings ]
+ *          [ dwell buttons: play, pause, stop, rec, undo, clear, tempo ]
  *
- * Both keyboards hold the same 8 keys, one per tapper. Moving the gaze across
+ * Both keyboards hold the same keys, one per tapper. Moving the gaze across
  * the bridge into a keyboard plays a tapper at that moment; with
  * CONFIG.contextSwitch.sameSide a dip into the bridge and back to the same
  * keyboard counts too, so either side can be played at any time (see
@@ -22,27 +22,26 @@
  * Every hit is also logged in the console (type hitLog, or console.table(hitLog))
  * with its offset from the beat, for analysing timing accuracy afterwards.
  *
- * The buttons use dwell or blink activation, switched on the settings screen
- * (stored per device, like tempo, dwell time and cursor size); the keyboards
- * use no dwell at all.
+ * The buttons use dwell or click activation (?activation= in the URL); the
+ * keyboards use neither: crossing the bridge plays.
  */
-import { CONFIG, isOutOfOrder, outOfOrderTitle } from './config.js';
+import { CONFIG, activationMode, solenoidOf } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
 import { ContextSwitch } from './context-switch.js';
-import { rectTarget, loadStoredSettings, setupSettingsScreen, setupDevBar } from './page-common.js';
+import { rectTarget, loadStoredSettings, setupTempo, setupSoundButton, setupDevBar } from './page-common.js';
 import * as audio from './audio.js';
 import * as serialOut from './serial-output.js';
 
 const $ = (id) => document.getElementById(id);
 
 const STORE_KEY = 'gazeContextSwitch.settings';
-const stored = loadStoredSettings(STORE_KEY, 'contextSwitch', CONFIG);
-const settings = stored.settings;      // { dwellMs, cursorRadius }, changed on the settings screen
+const stored = loadStoredSettings(STORE_KEY, CONFIG);
+const settings = { dwellMs: CONFIG.gaze.dwellMs, cursorRadius: CONFIG.gaze.cursorRadius };
 
 const gazeInput = new GazeInput(CONFIG);
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: stored.activation });
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: activationMode() });
 const seq = new Sequencer(CONFIG.sequencer);
 seq.bpm = stored.bpm;
 
@@ -64,12 +63,18 @@ const keys = [$('kbdLeft'), $('kbdRight')].map((kbd) => {
     key.className = 'key';
     key.style.setProperty('--hue', String(Math.round((t * 360) / seq.tappers)));
     key.textContent = t + 1;
-    if (isOutOfOrder(t)) { key.classList.add('broken'); key.title = outOfOrderTitle(t); }   // still plays
     kbd.appendChild(key);
     list.push(key);
   }
   return list;
 });
+
+// On a key or the bridge, the area cursor must not reach the buttons below.
+targets.isNeutral = (x, y) => targets.activeGroups.has('main')
+  && [$('kbdLeft'), $('kbdRight'), $('bridge')].some((el) => {
+    const r = el.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
 
 const stepBoxes = [];
 for (let s = 0; s < seq.steps; s++) {
@@ -89,7 +94,6 @@ for (let t = 0; t < seq.tappers; t++) {
   for (let s = 0; s < seq.steps; s++) {
     const c = document.createElement('div');
     c.className = 'sc';
-    if (isOutOfOrder(t)) c.classList.add('broken');
     score.appendChild(c);
     scoreCells[t].push(c);
   }
@@ -125,7 +129,7 @@ function onHit(tapper, side, time) {
   serialOut.liveHit(tapper);
 
   const entry = {
-    t: Math.round(time), tapper: tapper + 1, side: side === 0 ? 'left' : 'right',
+    t: Math.round(time), tapper: tapper + 1, solenoid: solenoidOf(tapper) + 1, side: side === 0 ? 'left' : 'right',
     bpm: seq.bpm, state: seq.state, quantize, recording, step: null, offsetMs: null, result: '',
   };
 
@@ -207,7 +211,7 @@ button('btnClear', () => {
   setTimeout(renderButtons, 4100);
   return 'clear all: look away and back within 4 s to confirm';
 });
-// Tempo, Settings and the settings screen: set up with the toolbar below.
+// Tempo: set up with the toolbar below.
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -235,7 +239,7 @@ function renderButtons() {
   $('recValue').textContent = recording ? 'on' : 'off';
   $('recBadge').hidden = !recording;
   $('btnClear').classList.toggle('confirm', performance.now() < clearArmedUntil);
-  $('clearHint').textContent = targets.activation === 'blink' ? 'blink again to confirm' : 'look again to confirm';
+  $('clearHint').textContent = { dwell: 'look again to confirm', click: 'click again to confirm', blink: 'blink again to confirm' }[targets.activation];
   $('bpmText').textContent = seq.bpm;
   document.body.style.setProperty('--beat-ms', `${Math.round(seq.stepMs)}ms`);
 }
@@ -284,7 +288,7 @@ seq.on('step', ({ step, tappers }) => {
 // ---------------------------------------------------------------------------
 
 // The keyboards only play while the main screen is active (not during the
-// settings dialog, calibration or a pursuit slider).
+// tempo dialog, calibration or a pursuit slider).
 const csActive = () => !targets.frozen && targets.activeGroups.has('main');
 
 gazeInput.on('gaze', ({ x, y, t }) => {
@@ -304,9 +308,9 @@ gazeInput.on('eyes', (closed) => $('gazeCursor').classList.toggle('eyes-closed',
 
 const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG, inputHint: false });
 serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
-setupSettingsScreen({
-  storeKey: STORE_KEY, page: 'contextSwitch', targets, seq, settings, cfg: CONFIG, sound: stored.sound,
-  restartMouse: devBar.restartMouse, onChange: renderButtons,
+setupSoundButton({ storeKey: STORE_KEY, cfg: CONFIG, sound: stored.sound });
+setupTempo({
+  storeKey: STORE_KEY, targets, seq, settings, cfg: CONFIG,
   // The keyboards only play on the main screen (csActive); start fresh when back there.
   onScreen: (which) => { if (which === 'main') cs.reset(); },
 });

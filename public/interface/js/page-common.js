@@ -1,15 +1,15 @@
 /**
- * page-common.js — parts shared by the grid page (grid-app.js) and the
- * context-switch page (cs-app.js):
+ * page-common.js — parts shared by the three interfaces (app.js, grid-app.js, cs-app.js):
  *
  *   rectTarget()          register a rectangular element as a gaze target
- *   loadStoredSettings()  tempo, dwell, cursor and activation mode saved in the browser
- *   setupSettingsScreen() settings screen (dwell, cursor, blink/dwell, browser
- *                         sounds, switch interface) + tempo slider
- *   setupDevBar()         the experimenter's toolbar (input source, calibration)
+ *   loadStoredSettings()  tempo and browser sounds saved in the browser
+ *   setupTempo()          the Tempo button and its slider
+ *   setupSoundButton()    the "Browser sounds" button in the toolbar
+ *   setupDevBar()         the toolbar (input source, calibration); app.js has its own copy
  *
- * The original pie interface (app.js) has its own copies of these and is not
- * affected by this file.
+ * There is no settings screen: the interface and the activation mode are chosen
+ * with the URL (pie.html | grid.html | context-switch.html, each with
+ * ?activation=dwell|click), dwell time and cursor size are fixed in config.js.
  */
 import { PursuitSlider } from './pursuit-slider.js';
 import { runCalibration } from './calibration.js';
@@ -35,154 +35,81 @@ export function rectTarget(targets, { id, el, onBlink, group = 'main' }) {
 }
 
 // ---------------------------------------------------------------------------
-// Stored settings + settings screen
+// Tempo and browser sounds, remembered per interface in this browser
 // ---------------------------------------------------------------------------
 
-const inRange = (v, { min, max }, fallback) => (Number.isFinite(v) && v >= min && v <= max ? v : fallback);
-const validMode = (m) => m === 'dwell' || m === 'blink';
+const readStore = (storeKey) => {
+  try { return JSON.parse(localStorage.getItem(storeKey)) || {}; } catch { return {}; }
+};
+const writeStore = (storeKey, change) => {
+  try { localStorage.setItem(storeKey, JSON.stringify({ ...readStore(storeKey), ...change })); }
+  catch { /* storage blocked: just not remembered */ }
+};
 
 /**
- * Settings remembered in this browser (localStorage, per device) under
- * storeKey. Values out of range fall back to CONFIG. ?activation=dwell|blink
- * in the URL overrides the stored activation mode.
- * @param page 'pie' | 'grid' | 'contextSwitch' (key of CONFIG.activation)
- * @returns { settings: { dwellMs, cursorRadius }, activation, bpm, sound }
+ * Tempo and browser sounds as last used on this device. Dwell time, cursor size
+ * and activation mode are never read from here (older versions stored them).
+ * @returns { bpm, sound }
  */
-export function loadStoredSettings(storeKey, page, cfg) {
-  let stored = {};
-  try { stored = JSON.parse(localStorage.getItem(storeKey)) || {}; } catch { /* nothing stored */ }
-  const url = new URLSearchParams(location.search).get('activation');
+export function loadStoredSettings(storeKey, cfg) {
+  const { bpm, sound } = readStore(storeKey);
+  const { min, max } = cfg.settings.bpm;
   return {
-    settings: {
-      dwellMs: inRange(stored.dwellMs, cfg.settings.dwell, cfg.gaze.defaultDwellMs),
-      cursorRadius: inRange(stored.cursorRadius, cfg.settings.cursor, cfg.gaze.defaultCursorRadius),
-    },
-    activation: validMode(url) ? url : validMode(stored.activation) ? stored.activation : cfg.activation[page],
-    bpm: inRange(stored.bpm, cfg.settings.bpm, cfg.sequencer.bpm),
-    sound: stored.sound === true,
+    bpm: Number.isFinite(bpm) && bpm >= min && bpm <= max ? bpm : cfg.sequencer.bpm,
+    sound: sound === true,
   };
 }
 
-/** The three interfaces, for the tiles on the settings screen. */
-const INTERFACES = [
-  { page: 'pie', id: 'goPie', href: 'interface.html' },
-  { page: 'grid', id: 'goGrid', href: 'grid.html' },
-  { page: 'contextSwitch', id: 'goContextSwitch', href: 'context-switch.html' },
-];
-
 /**
- * Settings screen and tempo slider, shared by all three interfaces. Expects in the page:
- *   main screen      #btnBpm (with #bpmValue), #btnSettings
- *   #settingsScreen  2 x 4 tiles: #btnDwell (#dwellValue), #btnCursor (#cursorValue),
- *                    #btnMode (#modeValue), #btnBack, #btnSound (#soundValue),
- *                    #goPie, #goGrid, #goContextSwitch (switch to that interface)
- *   #modal           #sliderBpm, #sliderDwell, #sliderCursor, #btnDone
- * Gaze target groups: 'main', 'settings', 'modal' + 'modal-<slider>'.
- * Every change is saved under storeKey.
- * @param restartMouse  restarts mouse input after a mode switch (still-pointer
- *                      blinks only exist in 'blink' mode), see setupDevBar
- * @param onChange      called after every change (to update the page)
- * @param onScreen      called with 'main' | 'settings' | 'modal' when the screen changes
- * @param page          this interface ('pie' | 'grid' | 'contextSwitch'): its tile is marked as current
- * @param sound         browser sounds on at start (from loadStoredSettings)
+ * Tempo button (#btnBpm with #bpmValue) and its dialog (#modal with #sliderBpm, #btnDone).
+ * Gaze target groups: 'main', 'modal', 'modal-bpm'.
+ * @param onScreen  called with 'main' | 'modal' when the dialog closes or opens
  */
-export function setupSettingsScreen({
-  storeKey, page, targets, seq, settings, cfg, restartMouse, sound = false,
-  onChange = () => {}, onScreen = () => {},
-}) {
+export function setupTempo({ storeKey, targets, seq, settings, cfg, onScreen = () => {} }) {
+  const render = () => { $('bpmValue').textContent = `${seq.bpm} BPM`; };
+  const slider = new PursuitSlider($('sliderBpm'), {
+    id: 'sliderBpm', label: 'tempo (BPM)', group: 'modal-bpm',
+    ...cfg.settings.bpm, value: seq.bpm, format: (v) => `${v}`,
+    onChange: (v) => {                    // from the next beat
+      seq.bpm = v;
+      seq.emit('tempo', v);
+      writeStore(storeKey, { bpm: v });
+      render();
+    },
+    targets, cfg: cfg.pursuit, debug: cfg.debug, getCursorRadius: () => settings.cursorRadius,
+  });
+  rectTarget(targets, { id: 'btnBpm', el: $('btnBpm'), onBlink: () => {
+    $('modal').classList.add('show');
+    slider.measure();                     // its size is only known once visible
+    targets.setActiveGroups(['modal', 'modal-bpm']);
+    onScreen('modal');
+    return 'open tempo slider';
+  } });
+  rectTarget(targets, { id: 'btnDone', el: $('btnDone'), group: 'modal', onBlink: () => {
+    $('modal').classList.remove('show');
+    targets.setActiveGroups(['main']);
+    onScreen('main');
+    return `close tempo slider (${seq.bpm} BPM)`;
+  } });
+  render();
+}
+
+/** "Browser sounds" button (#devSound) in the toolbar, clicked with the mouse. */
+export function setupSoundButton({ storeKey, cfg, sound }) {
+  const button = $('devSound');
+  const render = () => {
+    button.textContent = `Browser sounds: ${!sound ? 'off' : audio.blocked() ? 'on (click the page once to start)' : 'on'}`;
+    button.classList.toggle('on', sound);
+  };
   audio.configure(cfg.audio);
   audio.enable(sound);
-  const save = () => {
-    try {
-      localStorage.setItem(storeKey, JSON.stringify({
-        dwellMs: settings.dwellMs, cursorRadius: settings.cursorRadius,
-        activation: targets.activation, bpm: seq.bpm, sound,
-      }));
-    } catch { /* storage blocked: settings just aren't remembered */ }
-  };
-  const changed = () => { save(); render(); onChange(); };
-
-  const render = () => {
-    $('bpmValue').textContent = `${seq.bpm} BPM`;
-    $('dwellValue').textContent = `${settings.dwellMs} ms`;
-    $('cursorValue').textContent = `${settings.cursorRadius} px`;
-    $('modeValue').textContent = targets.activation === 'blink' ? 'blink (dwell, then blink)' : 'dwell only';
-    $('soundValue').textContent = !sound ? 'off' : audio.blocked() ? 'on (click once to start)' : 'on';
-    $('btnSound').classList.toggle('on', sound);
-  };
   audio.onUnblock(render);
-
-  let screen = 'main';      // screen the slider dialog returns to
-  const showScreen = (which) => {
-    screen = which;
-    $('settingsScreen').classList.toggle('show', which === 'settings');
-    targets.setActiveGroups([which]);
-    onScreen(which);
-  };
-
-  const common = { targets, cfg: cfg.pursuit, debug: cfg.debug, getCursorRadius: () => settings.cursorRadius };
-  const sliders = {
-    Bpm: new PursuitSlider($('sliderBpm'), {
-      id: 'sliderBpm', label: 'tempo (BPM)', group: 'modal-bpm',
-      ...cfg.settings.bpm, value: seq.bpm, format: (v) => `${v}`,
-      onChange: (v) => { seq.bpm = v; seq.emit('tempo', v); changed(); },   // from the next beat
-      ...common,
-    }),
-    Dwell: new PursuitSlider($('sliderDwell'), {
-      id: 'sliderDwell', label: 'dwell time', group: 'modal-dwell',
-      ...cfg.settings.dwell, value: settings.dwellMs, format: (v) => `${v} ms`,
-      onChange: (v) => { settings.dwellMs = v; changed(); }, ...common,
-    }),
-    Cursor: new PursuitSlider($('sliderCursor'), {
-      id: 'sliderCursor', label: 'cursor size', group: 'modal-cursor',
-      ...cfg.settings.cursor, value: settings.cursorRadius, format: (v) => `${v} px`,
-      onChange: (v) => { settings.cursorRadius = v; changed(); }, ...common,
-    }),
-  };
-  const openSlider = (which) => {
-    for (const k of Object.keys(sliders)) $(`slider${k}`).hidden = k !== which;
-    $('modal').classList.add('show');
-    sliders[which].measure();             // its size is only known once visible
-    targets.setActiveGroups(['modal', `modal-${which.toLowerCase()}`]);
-    onScreen('modal');
-  };
-
-  const button = (id, onBlink, group) => rectTarget(targets, { id, el: $(id), group, onBlink });
-  button('btnBpm', () => { openSlider('Bpm'); return 'open tempo slider'; }, 'main');
-  button('btnSettings', () => { showScreen('settings'); return 'open settings'; }, 'main');
-  button('btnDwell', () => { openSlider('Dwell'); return 'open dwell-time slider'; }, 'settings');
-  button('btnCursor', () => { openSlider('Cursor'); return 'open cursor-size slider'; }, 'settings');
-  button('btnMode', () => {
-    const mode = targets.activation === 'blink' ? 'dwell' : 'blink';
-    targets.setActivation(mode);
-    restartMouse();
-    changed();
-    return `activation: ${mode}`;
-  }, 'settings');
-  button('btnBack', () => { showScreen('main'); return 'close settings'; }, 'settings');
-  button('btnSound', () => {
+  button.onclick = () => {
     sound = !sound;
     audio.enable(sound);
-    changed();
-    return `browser sounds ${sound ? 'on' : 'off'}`;
-  }, 'settings');
-  // Interface tiles: open another interface (its own settings and an empty
-  // pattern); the current one is marked and does nothing.
-  for (const it of INTERFACES) {
-    const current = it.page === page;
-    $(it.id).classList.toggle('current', current);
-    button(it.id, () => {
-      if (current) return 'already on this interface';
-      location.href = it.href + (SHOW_WEBGAZER ? '?webgazer' : '');
-      return `switch to ${it.href}`;
-    }, 'settings');
-  }
-  button('btnDone', () => {
-    $('modal').classList.remove('show');
-    showScreen(screen);
-    return `close slider (tempo ${seq.bpm} BPM, dwell ${settings.dwellMs} ms, cursor ${settings.cursorRadius} px)`;
-  }, 'modal');
-
+    writeStore(storeKey, { sound });
+    render();
+  };
   render();
 }
 
@@ -197,19 +124,19 @@ export function showWebGazerControls() {
 /**
  * Developer toolbar, operated with the mouse by the experimenter.
  * Expects #devbar, #devMouse, #devEye, #devCalibrate, #devCamera and #devStatus
- * in the page. Tempo, browser sounds and switching interface are on the gaze
- * settings screen (setupSettingsScreen).
+ * in the page.
  * @param inputHint  show which input / activation is in use in #devStatus
- * @returns { setStatus, startMouse, restartMouse }
+ * @returns { setStatus, startMouse }
  */
 export function setupDevBar({ gazeInput, targets, seq, cfg, inputHint = true }) {
   const setStatus = (text) => { $('devStatus').textContent = text; };
   showWebGazerControls();
-  // Read at use, as the activation mode can be switched on the settings screen.
   const stillBlinks = () => targets.activation === 'blink' && !!cfg.stillBlink?.enabled;
-  const activationHint = () => (targets.activation !== 'blink'
-    ? 'dwell mode: targets activate after the dwell time, no click or blink needed'
-    : `blink mode: dwell, then blink${stillBlinks() ? ' (pointer still, then moves)' : ''}, click or B`);
+  const activationHint = () => ({
+    dwell: 'dwell mode: targets activate after the dwell time, no click or blink needed',
+    click: 'click mode: a click activates the target it lands on',
+    blink: `blink mode: dwell, then blink${stillBlinks() ? ' (pointer still, then moves)' : ''}, click or B`,
+  })[targets.activation];
 
   const render = () => {
     const wg = gazeInput.mode === 'webgazer';
@@ -224,11 +151,6 @@ export function setupDevBar({ gazeInput, targets, seq, cfg, inputHint = true }) 
     targets.resetState();
     setStatus(inputHint ? `Input: mouse / Tobii pointer — ${activationHint()}` : '');
     render();
-  };
-
-  /** Restart mouse input (if in use) without touching the gaze targets' state. */
-  const restartMouse = () => {
-    if (gazeInput.mode === 'mouse') gazeInput.useMouse($('devbar'), { stillBlinks: stillBlinks() });
   };
 
   $('devEye').onclick = async () => {
@@ -258,5 +180,5 @@ export function setupDevBar({ gazeInput, targets, seq, cfg, inputHint = true }) 
   };
 
   window.addEventListener('beforeunload', () => gazeInput.stop());
-  return { setStatus, startMouse: () => $('devMouse').onclick(), restartMouse };
+  return { setStatus, startMouse: () => $('devMouse').onclick() };
 }

@@ -4,20 +4,17 @@
  * Parts (each in its own file):
  *   GazeInput      gaze points + blinks, from the webcam or the mouse
  *   GazeTargets    decides which UI element is looked at and activates it
- *                  (after a blink or the dwell time: switched on the settings
- *                  screen; ?activation=dwell|blink in the URL overrides it)
- *   Sequencer      the 8 x 8 pattern and the playback clock
+ *                  (after the dwell time or on a click: ?activation= in the URL)
+ *   Sequencer      the pattern (tappers x beats) and the playback clock
  *   PieMenu        the tapper pie (left) and the beat pie (right)
- *   PursuitSlider  the tempo, dwell-time and cursor-size controls
+ *   PursuitSlider  the tempo control
  *
  * Screens (gaze target groups):
- *   main            pies + Play / Pause / Stop / Tempo / Settings
- *   settings        settings screen (shared with the other interfaces, see
- *                   setupSettingsScreen in page-common.js)
- *   modal + modal-x one pursuit slider (x = bpm, dwell or cursor) + Done
+ *   main              pies + Play / Pause / Stop / Tempo
+ *   modal, modal-bpm  tempo slider + Done (setupTempo in page-common.js)
  *
- * Tempo, dwell time, cursor size, activation mode and browser sounds are
- * stored in the browser (localStorage), so they survive a reload on that device.
+ * Tempo and browser sounds are stored in the browser (localStorage), so they
+ * survive a reload on that device.
  *   serial-output  hooks where messages to the RhythmSquid will be sent
  *
  * Data flow:
@@ -25,7 +22,7 @@
  *   Sequencer --events--> render functions below (update what you see)
  *                     \--> serial-output (send to the device)
  */
-import { CONFIG, isOutOfOrder } from './config.js';
+import { CONFIG, activationMode } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
@@ -33,7 +30,7 @@ import { PieMenu } from './pie-menu.js';
 import { runCalibration } from './calibration.js';
 import * as serialOut from './serial-output.js';
 import * as audio from './audio.js';
-import { showWebGazerControls, loadStoredSettings, setupSettingsScreen } from './page-common.js';
+import { showWebGazerControls, loadStoredSettings, setupTempo, setupSoundButton } from './page-common.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -42,11 +39,11 @@ const $ = (id) => document.getElementById(id);
 // ---------------------------------------------------------------------------
 
 const STORE_KEY = 'gazePie.settings';
-const stored = loadStoredSettings(STORE_KEY, 'pie', CONFIG);
-const settings = stored.settings;      // { dwellMs, cursorRadius }, changed on the settings screen
+const stored = loadStoredSettings(STORE_KEY, CONFIG);
+const settings = { dwellMs: CONFIG.gaze.dwellMs, cursorRadius: CONFIG.gaze.cursorRadius };
 
 const gazeInput = new GazeInput(CONFIG);
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: stored.activation });
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: activationMode() });
 const seq = new Sequencer(CONFIG.sequencer);
 seq.bpm = stored.bpm;
 
@@ -63,9 +60,8 @@ const tapperPie = new PieMenu($('tapperPie'), {
 });
 
 /** Right: one segment per beat of the selected tapper. Blink toggles a note.
- *  The hub clears the tapper's sequence: a single blink in 'blink' mode; in
- *  'dwell' mode a dwell on the hub, then a second one within 4 s to confirm.
- *  The mode is checked at the moment of activation, as it can be switched. */
+ *  The hub clears the tapper's sequence: a single blink in 'blink' mode;
+ *  otherwise look / click, then again within 4 s to confirm. */
 let hubClearArmedUntil = 0;
 const clearSelected = () => { seq.clear(seq.selected); return `clear all beats of tapper ${seq.selected + 1}`; };
 const beatPie = new PieMenu($('beatPie'), {
@@ -77,7 +73,7 @@ const beatPie = new PieMenu($('beatPie'), {
     return `note ${seq.pattern[seq.selected][step] ? 'ON' : 'OFF'}: tapper ${seq.selected + 1}, beat ${step + 1}`;
   },
   onHubBlink: () => {
-    if (targets.activation !== 'dwell') return clearSelected();
+    if (targets.activation === 'blink') return clearSelected();
     const now = performance.now();
     if (now < hubClearArmedUntil) { hubClearArmedUntil = 0; const r = clearSelected(); renderBeatPie(); return r; }
     hubClearArmedUntil = now + 4000;
@@ -110,7 +106,7 @@ function addButton(id, onBlink, group = 'main') {
 addButton('btnPlay', () => { const was = seq.state; seq.play(); return was === 'playing' ? 'play (already playing)' : `play (from beat ${seq.lastStep + 1})`; });
 addButton('btnPause', () => { const was = seq.state; seq.pause(); return was === 'playing' ? `pause at beat ${seq.lastStep + 1}` : `pause (not playing, nothing to do)`; });
 addButton('btnStop', () => { seq.stop(); return 'stop, back to beat 1'; });
-// Tempo, Settings and the settings screen: set up with the toolbar below.
+// Tempo: set up with the toolbar below.
 
 // ---------------------------------------------------------------------------
 // Rendering: keep what you see in line with the sequencer state
@@ -120,7 +116,6 @@ function renderTapperPie() {
   for (let t = 0; t < seq.tappers; t++) {
     tapperPie.setSegmentClass(t, 'selected', t === seq.selected);
     tapperPie.setSegmentClass(t, 'has-notes', seq.hasNotes(t));
-    tapperPie.setSegmentClass(t, 'broken', isOutOfOrder(t));   // shown only; still selectable
   }
   tapperPie.setHubText('Tappers');
 }
@@ -132,9 +127,8 @@ function renderBeatPie() {
     beatPie.setSegmentClass(s, 'playhead', s === seq.lastStep);
   }
   const hubHint = targets.activation === 'blink' ? 'blink: clear'
-    : performance.now() < hubClearArmedUntil ? 'again: confirm' : 'dwell: clear';
+    : performance.now() < hubClearArmedUntil ? 'again: confirm' : `${targets.activation}: clear`;
   beatPie.setHubText(`Tapper ${seq.selected + 1}`, hubHint);
-  beatPie.hub.classList.toggle('broken', isOutOfOrder(seq.selected));
 }
 
 function renderButtons() {
@@ -203,11 +197,8 @@ function startMouse() {
   gazeInput.useMouse($('devbar'), { stillBlinks: targets.activation === 'blink' && CONFIG.stillBlink?.enabled });
 }
 
-setupSettingsScreen({
-  storeKey: STORE_KEY, page: 'pie', targets, seq, settings, cfg: CONFIG, sound: stored.sound,
-  restartMouse: () => { if (gazeInput.mode === 'mouse') startMouse(); },
-  onChange: renderButtons,
-});
+setupSoundButton({ storeKey: STORE_KEY, cfg: CONFIG, sound: stored.sound });
+setupTempo({ storeKey: STORE_KEY, targets, seq, settings, cfg: CONFIG });
 
 $('devMouse').onclick = () => {
   startMouse();

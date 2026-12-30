@@ -4,17 +4,19 @@
  *   metronome tick  on every beat, higher on the accented beats (1 and 5)
  *   hit tone        a short tone per tapper, a different pitch per tapper
  *
- * Switched with the "Browser sounds" tile on the settings screen. Settings: CONFIG.audio.
+ * Switched with the "Browser sounds" button in the toolbar. Settings: CONFIG.audio.
  *
  * Browsers only start sound after a real user action on the page (a click or a
  * key press; gaze and pointer movement don't count). If sound is switched on
  * before that, it stays silent (blocked()) and starts at the first click or key.
  */
+import { solenoidOf } from './config.js';
+
 let ctx = null;
 let enabled = false;
 let cfg = { metronome: true, hits: true, volume: 0.5 };
 
-// Pentatonic pitches (Hz), one per tapper, so chords of hits don't clash
+// Pentatonic pitches (Hz), one per solenoid, so chords of hits don't clash
 const TAPPER_HZ = [262, 294, 330, 392, 440, 523, 587, 659];
 
 export function configure(audioCfg) { cfg = { ...cfg, ...audioCfg }; }
@@ -62,5 +64,5 @@ export function tick(accent) {
 
 /** Tone for one tapper hit. */
 export function hit(tapper) {
-  if (cfg.hits) blip(TAPPER_HZ[tapper % TAPPER_HZ.length], 180, 0.6, 'triangle');
+  if (cfg.hits) blip(TAPPER_HZ[solenoidOf(tapper) % TAPPER_HZ.length], 180, 0.6, 'triangle');
 }

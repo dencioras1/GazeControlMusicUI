@@ -24,7 +24,7 @@
 export class Sequencer {
   /** @param cfg CONFIG.sequencer */
   constructor(cfg) {
-    this.tappers = cfg.tappers;
+    this.tappers = cfg.solenoids.length;
     this.steps = cfg.steps;
     this.bpm = cfg.bpm;
     this.pattern = Array.from({ length: this.tappers }, () => Array(this.steps).fill(false));

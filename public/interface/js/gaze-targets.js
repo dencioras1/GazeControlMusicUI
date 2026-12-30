@@ -25,6 +25,8 @@
  *        'dwell'            it activates at once, no blink needed (for eye
  *                           trackers without blink gestures, e.g. a Tobii
  *                           that only moves the mouse pointer)
+ *      In 'click' mode there is no dwell: a mouse click activates the target it
+ *      lands on at once (handleClick), and looking only highlights.
  *
  * In 'dwell' mode, after an activation and after the active groups change (a
  * dialog opens or closes), nothing can fill up until the gaze has moved at least one cursor
@@ -61,7 +63,7 @@ export class GazeTargets {
    * @param cursorEl  element drawn as the area cursor
    * @param settings  live settings object: { dwellMs, cursorRadius }
    * @param cfg       CONFIG.gaze and CONFIG.blink, as { gaze, blink }
-   * @param activation 'blink' (default) or 'dwell', see the top of this file
+   * @param activation 'blink' (default), 'dwell' or 'click', see the top of this file
    */
   constructor({ cursorEl, settings, cfg, activation = 'blink' }) {
     this.cursorEl = cursorEl;
@@ -76,6 +78,7 @@ export class GazeTargets {
     this.focusId = null;               // target currently in focus
     this.armed = false;                // focus target's dwell is complete
     this.frozen = false;               // true while a pursuit slider is being followed
+    this.isNeutral = () => false;      // (x, y) => true where the area cursor must not reach nearby targets
     this.lastPoint = null;             // latest gaze point {x, y}
     this.lastTime = 0;
     this.history = [];                 // [{t, id, armed}] for the blink lookback
@@ -92,18 +95,6 @@ export class GazeTargets {
     this.activeGroups = new Set(groups);
     this.resetState();
     if (this.activation === 'dwell' && this.lastPoint) this.lock = { id: null, ...this.lastPoint };
-  }
-
-  /**
-   * Switch between 'blink' and 'dwell' while running. In 'dwell' mode the
-   * target in focus is locked (as after an activation), so the button that
-   * switched the mode doesn't fire again on its own.
-   */
-  setActivation(mode) {
-    const focus = this.focusId;
-    this.activation = mode;
-    this.resetState();
-    if (mode === 'dwell' && this.lastPoint) this.lock = { id: focus, ...this.lastPoint };
   }
 
   /** Freeze focus and blinks (used while a pursuit slider is followed). */
@@ -128,14 +119,10 @@ export class GazeTargets {
 
   // ----- fixation -----
 
-  /** Process one gaze sample (page pixels). */
-  handleGaze(x, y, now) {
-    this.lastPoint = { x, y };
+  /** The active target that covers most of the area cursor at (x, y), or null. */
+  targetAt(x, y, active = this.activeTargets()) {
+    if (this.isNeutral(x, y)) return null;
     const radius = this.settings.cursorRadius;
-    if (this.frozen) { this.drawCursor(x, y, radius, 0, false); return; }
-
-    // Share of the cursor circle on each active target.
-    const active = this.activeTargets();
     const counts = new Map();
     for (const [dx, dy] of DISK) {
       const px = x + dx * radius, py = y + dy * radius;
@@ -147,6 +134,22 @@ export class GazeTargets {
       const share = (counts.get(t.id) || 0) / DISK.length;
       const qualifies = share >= this.cfg.gaze.minOverlap || t.contains(x, y);
       if (qualifies && share > bestShare) { best = t; bestShare = share; }
+    }
+    return best;
+  }
+
+  /** Process one gaze sample (page pixels). */
+  handleGaze(x, y, now) {
+    this.lastPoint = { x, y };
+    const radius = this.settings.cursorRadius;
+    if (this.frozen) { this.drawCursor(x, y, radius, 0, false); return; }
+
+    const active = this.activeTargets();
+    const best = this.targetAt(x, y, active);
+    if (this.activation === 'click') {      // looking only highlights, see handleClick
+      this.setFocus(best ? best.id : null, false);
+      this.drawCursor(x, y, radius, 0, false);
+      return;
     }
 
     // Release the lock once the gaze moved away from where it was set.
@@ -213,8 +216,26 @@ export class GazeTargets {
     if (this.cfg.debug?.logBlinks) console.info(`%c[${tag}]%c ${msg}`, 'color:#9cc4ff;font-weight:bold', '');
   }
 
-  /** Process one blink from GazeInput. */
+  /** 'click' mode: activate the target the click lands on (or nearest to it, within the area cursor). */
+  handleClick({ x, y } = this.lastPoint || {}) {
+    if (this.frozen || x === undefined) return;
+    const target = this.activeTargets().find((t) => t.contains(x, y)) || this.targetAt(x, y);
+    const now = performance.now();
+    if (!target?.onBlink) { this.log('no target here', 'click'); return; }
+    if (this.lastClick?.id === target.id && now - this.lastClick.t < this.cfg.gaze.clickRepeatMs) {
+      this.log(`repeat on "${target.id}" ignored`, 'click');
+      return;
+    }
+    this.lastClick = { id: target.id, t: now };
+    this.activate(target, 'onBlink', 'click');
+  }
+
+  /** Process one blink (or mouse click, blink.simulated) from GazeInput. */
   handleBlink(blink) {
+    if (this.activation === 'click') {
+      if (blink.simulated) this.handleClick(blink.x === undefined ? undefined : blink);
+      return;
+    }
     this.blinkNo = (this.blinkNo || 0) + 1;
     const kind = blink.simulated ? 'click'
       : `${blink.source === 'still' ? 'blink, pointer still' : 'blink'} (${Math.round(blink.duration)} ms)`;
@@ -287,7 +308,7 @@ export class GazeTargets {
       setTimeout(() => el.classList.remove('gaze-activated'), 250);
     }
     const result = target[handler]();
-    const tag = this.activation === 'dwell' ? 'dwell' : undefined;
+    const tag = this.activation === 'blink' ? undefined : this.activation;
     this.log(`${gesture} on "${target.id}" → ${result || '(action ran)'}`, tag);
   }
 }

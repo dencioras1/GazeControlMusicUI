@@ -8,19 +8,27 @@
 export const CONFIG = {
   /** Sequencer (sequencer.js) */
   sequencer: {
-    tappers: 8,          // number of solenoids / tappers on the RhythmSquid
+    // Solenoids (1-8) on the RhythmSquid that are used, in the order the pages
+    // show them. The pages number them 1, 2, 3, ... (front-end tapper 1 = solenoid 2);
+    // solenoidOf() below translates back, so each one keeps its own solenoid,
+    // strike value and browser tone. Left out: 1, 4 and 6 (hardware fault).
+    // Add them back here once they are repaired.
+    solenoids: [2, 3, 5, 7, 8],
     steps: 8,            // beats in the loop (8 beats = 2 bars of 4/4)
     bpm: 100,            // playback speed in beats per minute (the grid and context-switch pages can change it in the toolbar)
-    // Tapper numbers (1-8) with a hardware fault. Shown as out of order (hatched,
-    // number struck through) on every page; they can still be programmed and played.
-    // Empty the list once they are repaired.
-    outOfOrder: [1, 4, 6],
   },
 
   /** Gaze targets and the area cursor (gaze-targets.js) */
   gaze: {
-    defaultDwellMs: 800,      // how long you must look at a target before it activates ('dwell') or a blink counts ('blink')
-    defaultCursorRadius: 80,  // radius of the area cursor (circle around the gaze point), px
+    // Dwell time: optimum found by Li et al. (2025), "Effects of Dwell Time and Area
+    // on Task Performance of Gaze-Triggered Eye Control in AR-Aided Aircraft
+    // Cockpits", doi 10.1080/10447318.2025.2462085. Measured with AR in a cockpit
+    // (12 people), so a baseline, not proven best for this set-up.
+    dwellMs: 500,             // how long you must look at a target before it activates
+    // Same size as in co-design session 1, where it was seen to be slightly larger
+    // than the gaze outline of the participant's own eye-control software.
+    cursorRadius: 80,         // radius of the area cursor (circle around the gaze point), px
+    clickRepeatMs: 400,       // 'click': a second click on the same target within this time is ignored (double click)
     minOverlap: 0.3,          // share of the cursor circle that must cover a target (0-1)
     decayFactor: 0.5,         // looking away drains dwell progress at this fraction of the fill speed
     maxDtMs: 200,             // gaps between gaze samples longer than this don't count as dwell
@@ -28,11 +36,9 @@ export const CONFIG = {
     historyMs: 1500,          // how much gaze history is kept for that lookup
   },
 
-  /** Ranges of the pursuit sliders (app.js, page-common.js) */
+  /** Range of the tempo slider (page-common.js) */
   settings: {
-    dwell:  { min: 200, max: 2000, step: 1 },   // ms
-    cursor: { min: 20,  max: 250,  step: 1 },   // px
-    bpm:    { min: 20,  max: 300,  step: 1 },   // beats per minute (pie interface; same range as the BPM box in the toolbars)
+    bpm:    { min: 20,  max: 300,  step: 1 },   // beats per minute
   },
 
   /** Blink detection from the webcam (gaze-input.js) */
@@ -73,18 +79,14 @@ export const CONFIG = {
   },
 
   /**
-   * How gaze targets are activated, per page (app.js, grid-app.js, cs-app.js;
-   * gaze-targets.js):
-   *   'dwell'  as soon as the dwell time is complete, no blink needed
-   *   'blink'  dwell arms the target, a blink activates it
-   * The pie and grid pages can also be switched with the URL, which overrides
-   * this: interface.html?activation=dwell, grid.html?activation=blink
+   * How gaze targets are activated (gaze-targets.js), unless the URL says otherwise:
+   *   'dwell'  looking at a target for gaze.dwellMs activates it; clicks do nothing
+   *   'click'  a mouse click (e.g. from the eye tracker's own software) activates
+   *            the target it lands on at once; looking alone does nothing
+   *   'blink'  dwell arms the target, a blink activates it (used in session 1)
+   * Set it per link: grid.html?activation=click
    */
-  activation: {
-    pie: 'blink',
-    grid: 'dwell',
-    contextSwitch: 'dwell',
-  },
+  activation: 'dwell',
 
   /** Context-switch page (context-switch.js, cs-app.js) */
   contextSwitch: {
@@ -103,7 +105,7 @@ export const CONFIG = {
     enabled: true,         // snap a hit to the nearest step (false: always the step that is playing)
   },
 
-  /** Sound in the browser (audio.js); switched on with the "sound" checkbox in the toolbar */
+  /** Sound in the browser (audio.js); switched on with the "Browser sounds" button in the toolbar */
   audio: {
     metronome: true,       // tick on every beat, accented on beats 1 and 5
     hits: true,            // a short tone per tapper hit (pitch per tapper)
@@ -117,7 +119,7 @@ export const CONFIG = {
    */
   serial: {
     baudRate: 115200,      // must match USB_HIT_BAUD in the firmware's Config.h
-    // Strike value per tapper (index 0 = tapper 1): how long the solenoid is
+    // Strike value per solenoid (index 0 = solenoid 1): how long the solenoid is
     // switched on, in steps of 10 ms (5 = 50 ms). The firmware accepts 5-120.
     hitValues: [5, 5, 5, 5, 5, 5, 5, 5],
     readyDelayMs: 2000,    // opening the port restarts the Arduino; hits are dropped until this long after connecting
@@ -133,21 +135,13 @@ export const CONFIG = {
   },
 };
 
-/** True if tapper index t (0-7) is listed in CONFIG.sequencer.outOfOrder. */
-export function isOutOfOrder(t) {
-  return (CONFIG.sequencer.outOfOrder ?? []).includes(t + 1);
-}
+/** Solenoid index (0-7) on the RhythmSquid of front-end tapper index t (0, 1, ...). */
+export const solenoidOf = (t) => CONFIG.sequencer.solenoids[t] - 1;
 
-/** Tooltip text for an out-of-order tapper. */
-export const outOfOrderTitle = (t) => `Tapper ${t + 1} is out of order (hardware fault): notes can still be set, but it will not tap`;
-
-/**
- * Activation mode of a page ('pie', 'grid' or 'contextSwitch'):
- * ?activation=dwell|blink in the URL, otherwise CONFIG.activation[page].
- */
-export function activationFor(page) {
+/** Activation mode: ?activation=dwell|click|blink in the URL, otherwise CONFIG.activation. */
+export function activationMode() {
   const fromUrl = new URLSearchParams(location.search).get('activation');
-  return fromUrl === 'dwell' || fromUrl === 'blink' ? fromUrl : CONFIG.activation[page];
+  return ['dwell', 'click', 'blink'].includes(fromUrl) ? fromUrl : CONFIG.activation;
 }
 
 /**

@@ -1,14 +1,13 @@
 /**
- * grid-app.js — layout test 1: a traditional 8 x 8 grid sequencer.
+ * grid-app.js — layout test 1: a traditional grid sequencer.
  *
- *   rows     tappers 1-8 (top to bottom)
+ *   rows     tappers (top to bottom), see CONFIG.sequencer.solenoids
  *   columns  beats 1-8; while playing, the playhead column moves left to right
  *
- * Every cell is a gaze target. Activation is switched on the settings screen
- * (stored per device, like tempo, dwell time and cursor size); the first time
- * it is CONFIG.activation.grid, and ?activation=dwell|blink in the URL overrides it:
+ * Every cell is a gaze target. ?activation=dwell|click in the URL chooses how it
+ * is activated (default: CONFIG.activation):
  *   'dwell'  look at a cell for the dwell time and the note toggles
- *   'blink'  dwell arms the cell, a blink toggles it
+ *   'click'  click on a cell and the note toggles
  * In 'dwell' mode, after a toggle, the gaze has to move
  * away before anything can be activated again, so a long look doesn't toggle
  * the same cell back and forth (see gaze-targets.js).
@@ -16,22 +15,22 @@
  * Same building blocks as the pie interface (app.js): GazeInput, GazeTargets,
  * Sequencer, PursuitSlider, serial-output.
  */
-import { CONFIG, isOutOfOrder, outOfOrderTitle } from './config.js';
+import { CONFIG, activationMode } from './config.js';
 import { GazeInput } from './gaze-input.js';
 import { GazeTargets } from './gaze-targets.js';
 import { Sequencer } from './sequencer.js';
-import { rectTarget, loadStoredSettings, setupSettingsScreen, setupDevBar } from './page-common.js';
+import { rectTarget, loadStoredSettings, setupTempo, setupSoundButton, setupDevBar } from './page-common.js';
 import * as audio from './audio.js';
 import * as serialOut from './serial-output.js';
 
 const $ = (id) => document.getElementById(id);
 
 const STORE_KEY = 'gazeGrid.settings';
-const stored = loadStoredSettings(STORE_KEY, 'grid', CONFIG);
-const settings = stored.settings;      // { dwellMs, cursorRadius }, changed on the settings screen
+const stored = loadStoredSettings(STORE_KEY, CONFIG);
+const settings = { dwellMs: CONFIG.gaze.dwellMs, cursorRadius: CONFIG.gaze.cursorRadius };
 
 const gazeInput = new GazeInput(CONFIG);
-const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: stored.activation });
+const targets = new GazeTargets({ cursorEl: $('gazeCursor'), settings, cfg: CONFIG, activation: activationMode() });
 const seq = new Sequencer(CONFIG.sequencer);
 seq.bpm = stored.bpm;
 
@@ -62,8 +61,6 @@ for (let t = 0; t < seq.tappers; t++) {
   const head = document.createElement('div');
   head.className = 'row-head';
   head.textContent = t + 1;
-  const broken = isOutOfOrder(t);   // hardware fault: shown, but still fully usable
-  if (broken) { head.classList.add('broken'); head.title = outOfOrderTitle(t); }
   grid.appendChild(head);
   rowHeads.push(head);
   cells.push([]);
@@ -71,7 +68,6 @@ for (let t = 0; t < seq.tappers; t++) {
     const cell = document.createElement('div');
     cell.className = 'cell';
     if (s % 4 === 0) cell.classList.add('bar-start');   // beats 1 and 5: start of a 4/4 bar
-    if (broken) { cell.classList.add('broken'); cell.title = outOfOrderTitle(t); }
     grid.appendChild(cell);
     cells[t].push(cell);
     rectTarget(targets, {
@@ -108,7 +104,7 @@ button('btnClear', () => {
   setTimeout(renderButtons, 4100);
   return 'clear all: activate again within 4 s to confirm';
 });
-// Tempo, Settings and the settings screen: set up with the toolbar below.
+// Tempo: set up with the toolbar below.
 
 // ---------------------------------------------------------------------------
 // Rendering
@@ -134,7 +130,7 @@ function renderButtons() {
   $('btnPlay').classList.toggle('active', seq.state === 'playing');
   $('btnPause').classList.toggle('active', seq.state === 'paused');
   $('btnClear').classList.toggle('confirm', performance.now() < clearArmedUntil);
-  $('clearHint').textContent = targets.activation === 'blink' ? 'blink again to confirm' : 'look again to confirm';
+  $('clearHint').textContent = { dwell: 'look again to confirm', click: 'click again to confirm', blink: 'blink again to confirm' }[targets.activation];
 }
 
 // ---------------------------------------------------------------------------
@@ -183,10 +179,8 @@ gazeInput.on('eyes', (closed) => $('gazeCursor').classList.toggle('eyes-closed',
 
 const devBar = setupDevBar({ gazeInput, targets, seq, cfg: CONFIG, inputHint: false });
 serialOut.setupConnectButton($('devSerial'));   // RhythmSquid over USB
-setupSettingsScreen({
-  storeKey: STORE_KEY, page: 'grid', targets, seq, settings, cfg: CONFIG, sound: stored.sound,
-  restartMouse: devBar.restartMouse, onChange: renderButtons,
-});
+setupSoundButton({ storeKey: STORE_KEY, cfg: CONFIG, sound: stored.sound });
+setupTempo({ storeKey: STORE_KEY, targets, seq, settings, cfg: CONFIG });
 
 renderCells();
 renderPlayhead();

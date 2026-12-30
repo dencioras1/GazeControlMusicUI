@@ -1,5 +1,5 @@
 /*
- * grid.css — the 8 x 8 grid page (grid.html). Loaded after interface.css and
+ * grid.css — the grid page (grid.html). Loaded after interface.css and
  * uses its colours.
  */
 
@@ -33,12 +33,6 @@
 .cell.note { background: var(--note); }
 .cell.note.playhead { background: #c9eec2; }
 .cell.playing { background: var(--play) !important; }
-
-/* Out of order tapper (CONFIG.sequencer.outOfOrder): hatched row, struck-through number.
-   Cells still toggle; notes stay green under the hatch. */
-.row-head.broken { color: var(--broken); text-decoration: line-through; }
-.row-head.broken.has-notes { color: var(--broken); }
-.cell.broken { background-image: var(--broken-hatch); border-style: dashed; }
 
 /* Gaze feedback (classes set by gaze-targets.js) */
 .cell.gaze-focus { border-color: var(--accent); }
